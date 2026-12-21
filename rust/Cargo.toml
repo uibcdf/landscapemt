@@ -1,0 +1,24 @@
+[package]
+name = "landscapemt-native"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Owned native numerical kernels for LandscapeMT."
+
+[lib]
+name = "_rust"
+# rlib allows running `cargo test --no-default-features` without linking libpython.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pyo3 = { version = "=0.29.0", features = ["abi3-py311"] }
+numpy = "=0.29.0"
+
+[features]
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module"]
+
+[profile.release]
+opt-level = 3
+lto = true

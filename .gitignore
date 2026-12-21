@@ -1,0 +1,20 @@
+# Python build / cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Compiled extensions & generated version
+landscapemt/*.so
+landscapemt/*.pyd
+landscapemt/_version.py
+
+# Rust build artifacts
+rust/target/

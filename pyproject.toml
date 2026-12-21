@@ -1,0 +1,107 @@
+[build-system]
+requires = ["setuptools>=68.0", "versioningit~=2.0", "setuptools-rust>=1.13,<2"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "landscapemt"
+description = "Mapping the conformational free-energy landscape of molecular systems"
+dynamic = ["version"]
+readme = "README.md"
+authors = [
+    { name = "UIBCDF Lab", email = "uibcdf@gmail.com" },
+]
+license = { text = "MIT" }
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+]
+requires-python = ">=3.11,<3.15"
+dependencies = [
+    "numpy",
+    "scipy",
+    "pyunitwizard",
+]
+
+[project.urls]
+Source = "https://github.com/uibcdf/landscapemt"
+Issues = "https://github.com/uibcdf/landscapemt/issues"
+"Developer guide" = "https://github.com/uibcdf/landscapemt/tree/main/devguide"
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
+    "pytest-receptor",
+    "ruff",
+]
+
+[tool.setuptools]
+zip-safe = false
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["landscapemt*"]
+
+[tool.setuptools.package-data]
+landscapemt = ["py.typed"]
+
+[[tool.setuptools-rust.ext-modules]]
+target = "landscapemt._rust"
+path = "rust/Cargo.toml"
+binding = "PyO3"
+py-limited-api = "cp311"
+features = ["extension-module"]
+cargo-manifest-args = ["--locked"]
+
+[tool.distutils.bdist_wheel]
+py-limited-api = "cp311"
+
+[tool.versioningit]
+default-version = "0.1.0+unknown"
+
+[tool.versioningit.format]
+distance = "{base_version}+{distance}.{vcs}{rev}"
+dirty = "{base_version}+{distance}.{vcs}{rev}.dirty"
+distance-dirty = "{base_version}+{distance}.{vcs}{rev}.dirty"
+
+[tool.versioningit.vcs]
+method = "git"
+match = ["*"]
+default-tag = "0.1.0"
+
+[tool.versioningit.tag2version]
+regex = '^(?P<version>(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$'
+require-match = true
+
+[tool.versioningit.write]
+file = "landscapemt/_version.py"
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra -q"
+testpaths = ["tests"]
+markers = [
+    "smoke: quick checks for imports and basic execution",
+    "physical: statistical-mechanics validation tests",
+]
+
+[tool.ruff]
+target-version = "py311"
+extend-exclude = [
+    ".molsyssuite",
+    ".molsyssuite-tools",
+    "devguide",
+    "docs",
+    "rust",
+    "MOLSYSSUITE_GUIDE.md",
+    "SMONITOR_GUIDE.md",
+    "ARGDIGEST_GUIDE.md",
+    "DEPDIGEST_GUIDE.md",
+    "PYUNITWIZARD_GUIDE.md",
+    "ACKREDIT_GUIDE.md",
+    "PYTEST_RECEPTOR_GUIDE.md",
+    "GH_RUN_RECEPTOR_GUIDE.md",
+]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

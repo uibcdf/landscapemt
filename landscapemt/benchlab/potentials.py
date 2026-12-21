@@ -175,6 +175,43 @@ class Potential(ABC):
         z_val, _ = integrate.quad(unnorm, low, high, limit=200)
         return np.exp(-(u_pts - u_shift) / kT) / z_val
 
+    def reference_bin_densities(
+        self,
+        bin_edges: np.ndarray | Sequence[float],
+        kT: float,
+        *,
+        domain: tuple[float, float] | None = None,
+    ) -> np.ndarray:
+        """Exact bin-averaged equilibrium densities `int_{e_i}^{e_{i+1}} p(x) dx / dx_i`."""
+        if self.dim != 1:
+            raise NotImplementedError(
+                "exact 1D quadrature bin densities are only implemented for dim == 1"
+            )
+        if kT <= 0.0 or not math.isfinite(kT):
+            raise ValueError(f"kT must be finite and > 0, got {kT}")
+
+        edges = np.asarray(bin_edges, dtype=np.float64)
+        if edges.ndim != 1 or edges.size < 2 or not np.all(np.diff(edges) > 0.0):
+            raise ValueError("bin_edges must be strictly increasing 1D coordinates")
+
+        low, high = self._default_1d_domain(domain)
+        probe_low = float(edges[0]) if math.isinf(low) else low
+        probe_high = float(edges[-1]) if math.isinf(high) else high
+        u_shift = float(np.min(self.energy(np.linspace(probe_low, probe_high, 512))))
+
+        def unnorm(x: float) -> float:
+            u = float(self.energy(x))
+            return math.exp(-(u - u_shift) / kT)
+
+        z_total, _ = integrate.quad(unnorm, low, high, limit=200)
+        densities = np.empty(edges.size - 1, dtype=np.float64)
+        for i in range(edges.size - 1):
+            mass, _ = integrate.quad(
+                unnorm, float(edges[i]), float(edges[i + 1]), limit=100
+            )
+            densities[i] = (mass / z_total) / (edges[i + 1] - edges[i])
+        return densities
+
     def reference_free_energy(
         self,
         points: np.ndarray | Sequence[float],

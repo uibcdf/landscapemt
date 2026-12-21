@@ -8,8 +8,16 @@ from typing import Any
 
 import numpy as np
 import pyunitwizard as puw
+from argdigest import arg_digest
+from smonitor import signal
 
 from .. import _rust
+from .._ackredit import record as _record_attribution
+from .._private.smonitor import (
+    ArgumentError,
+    NumericalDivergenceError,
+    UnitContractError,
+)
 from .potentials import Potential
 
 # Exact SI molar gas constant in kJ / (mol * K):
@@ -26,6 +34,26 @@ _PHYSICAL_UNITS = {
     "mass": "dalton",
     "energy": "kJ/mol",
     "temperature": "K",
+}
+
+_INTEGRATOR_REFERENCES: dict[str, tuple[str, ...]] = {
+    "baoab": ("leimkuhler_matthews_2013",),
+    "aboba": ("leimkuhler_matthews_2013",),
+    "obabo": ("bussi_parrinello_2007",),
+    "bussi_parrinello": ("bussi_parrinello_2007",),
+    "bussi-parrinello": ("bussi_parrinello_2007",),
+    "gjf": ("gjf_2013",),
+    "gronbech_jensen_farago": ("gjf_2013",),
+    "velocity_verlet": ("velocity_verlet_1982",),
+    "velocity-verlet": ("velocity_verlet_1982",),
+    "verlet": ("velocity_verlet_1982",),
+    "euler_maruyama": (),
+    "euler-maruyama": (),
+    "brownian": (),
+    "leimkuhler_matthews": ("leimkuhler_matthews_2013",),
+    "leimkuhler-matthews": ("leimkuhler_matthews_2013",),
+    "lm": ("leimkuhler_matthews_2013",),
+    "overdamped_baoab": ("leimkuhler_matthews_2013",),
 }
 
 
@@ -76,8 +104,12 @@ def _expand_per_axis(
         return [float(arr)] * dim
     if arr.ndim == 1 and arr.size == dim:
         return [float(v) for v in arr]
-    raise ValueError(
-        f"{name} must be a scalar or length-{dim} sequence, got shape {arr.shape}"
+    raise ArgumentError(
+        code="LMT-E001",
+        extra={
+            "argument": name,
+            "requirement": f"a scalar or length-{dim} sequence, got shape {arr.shape}",
+        },
     )
 
 
@@ -89,33 +121,65 @@ def _normalize_initial_array(
     arr = np.asarray(value, dtype=np.float64)
     if arr.ndim == 0:
         if dim != 1:
-            raise ValueError(
-                f"scalar {name} is only valid for dim == 1, got dim == {dim}"
+            raise ArgumentError(
+                code="LMT-E001",
+                extra={
+                    "argument": name,
+                    "requirement": f"array matching dim == {dim} (scalar only valid for dim == 1)",
+                },
             )
         return arr.reshape(1, 1)
     if arr.ndim == 1:
         if arr.size == dim:
             return arr.reshape(1, dim)
-        raise ValueError(
-            f"1D {name} must have length {dim} (single trajectory); "
-            f"for multiple trajectories pass a 2D array of shape (n_trajectories, {dim})"
+        raise ArgumentError(
+            code="LMT-E001",
+            extra={
+                "argument": name,
+                "requirement": f"length {dim} (single trajectory) or 2D shape (n_trajectories, {dim})",
+            },
         )
     if arr.ndim == 2:
         if arr.shape[1] != dim:
-            raise ValueError(f"{name} shape[1] ({arr.shape[1]}) must match dim ({dim})")
+            raise ArgumentError(
+                code="LMT-E001",
+                extra={
+                    "argument": name,
+                    "requirement": f"shape[1] == {dim}, got {arr.shape[1]}",
+                },
+            )
         return np.ascontiguousarray(arr, dtype=np.float64)
-    raise ValueError(f"{name} must have ndim <= 2, got ndim={arr.ndim}")
+    raise ArgumentError(
+        code="LMT-E001",
+        extra={"argument": name, "requirement": f"ndim <= 2, got ndim={arr.ndim}"},
+    )
 
 
 def _extract_physical(value: Any, target_unit: str, name: str) -> np.ndarray | float:
     if not puw.is_quantity(value):
-        raise TypeError(
-            f"physical unit mode requires a unit-bearing quantity for '{name}' "
-            f"(expected compatible with '{target_unit}'), not a bare number"
+        raise UnitContractError(
+            code="LMT-E002",
+            extra={
+                "argument": name,
+                "reason": (
+                    f"physical unit mode requires a unit-bearing quantity compatible "
+                    f"with '{target_unit}', not a bare number"
+                ),
+            },
         )
     return puw.get_value(value, to_unit=target_unit)
 
 
+def _potential_references(potential: Potential) -> list[str]:
+    refs: list[str] = []
+    for term in potential.to_rust_terms():
+        if term.get("kind") == "muller_brown_2d":
+            refs.append("muller_brown_1979")
+    return refs
+
+
+@signal(tags=["benchlab", "langevin"])
+@arg_digest()
 def integrate_langevin(
     potential: Potential,
     initial_positions: Any,
@@ -135,6 +199,7 @@ def integrate_langevin(
     wrap_output: bool = True,
     seed: int = 0,
     n_threads: int = 1,
+    skip_digestion: bool = False,
 ) -> SimulationResult:
     """Integrate one or more Langevin trajectories in Rust.
 
@@ -148,66 +213,18 @@ def integrate_langevin(
       (e.g. `kJ/mol`). Values are explicitly converted at the Rust boundary into
       consistent MD units (`nm`, `ps`, `kJ/mol`, `dalton`), and outputs are
       returned as unit-bearing quantities.
-
-    Parameters
-    ----------
-    potential : Potential
-        Analytical or composite potential evaluated natively in Rust.
-    initial_positions : array-like or Quantity
-        Starting coordinates of shape `(dim,)` for one trajectory or
-        `(n_trajectories, dim)` for multiple independent trajectories.
-    n_steps : int
-        Total number of integration steps.
-    dt : float or Quantity
-        Integration time step (`> 0`).
-    damping : float, sequence of float, or Quantity
-        Friction coefficient `gamma` (scalar or per-axis length `dim`).
-        Use `0.0` for `velocity_verlet`, `>= 0` for inertial integrators,
-        and `> 0` for overdamped integrators (`euler_maruyama`, `leimkuhler_matthews`).
-    kT : float or Quantity, optional
-        Thermal energy `k_B T` (or `R T` in molar energy units).
-    temperature : Quantity, optional
-        Thermodynamic temperature in physical mode (mutually exclusive with `kT`).
-    mass : float, sequence of float, or Quantity, optional
-        Particle mass (scalar or per-axis length `dim`). Defaults to `1.0` in
-        reduced mode; must be explicitly provided as a quantity in physical mode.
-    integrator : str, default="baoab"
-        One of `SUPPORTED_INTEGRATORS`: `"baoab"`, `"aboba"`, `"obabo"`, `"gjf"`,
-        `"velocity_verlet"`, `"euler_maruyama"`, or `"leimkuhler_matthews"`.
-    initial_velocities : array-like or Quantity, optional
-        Optional starting velocities for inertial integrators. If `None`, drawn
-        from the exact Maxwell–Boltzmann distribution at `kT`.
-    save_every : int, default=1
-        Save a frame every `save_every` steps.
-    include_initial : bool, default=True
-        Whether to include the initial frame at `t = 0`.
-    save_velocities : bool, default=False
-        Whether to store velocities (only for inertial integrators).
-    save_energies : bool, default=False
-        Whether to store potential (and kinetic for inertial) energies.
-    wrap_output : bool, default=True
-        Wrap periodic axes into their declared `[low, high)` intervals.
-    seed : int, default=0
-        Master deterministic RNG seed (each trajectory receives an independent
-        deterministic stream derived from `(seed, trajectory_index)`).
-    n_threads : int, default=1
-        Maximum number of worker threads across independent trajectories.
     """
-    if not isinstance(potential, Potential):
-        raise TypeError(
-            "potential must be an instance of landscapemt.benchlab.Potential"
-        )
-    if n_steps < 0:
-        raise ValueError(f"n_steps must be >= 0, got {n_steps}")
-    if seed < 0:
-        raise ValueError(f"seed must be a non-negative integer, got {seed}")
-
     if kT is not None and temperature is not None:
-        raise ValueError("specify either 'kT' or 'temperature', not both")
+        raise ArgumentError(
+            code="LMT-E001",
+            extra={
+                "argument": "kT/temperature",
+                "requirement": "either 'kT' or 'temperature', not both",
+            },
+        )
 
     dim = potential.dim
 
-    # Detect physical-quantity mode if any argument carries a PyUnitWizard unit.
     maybe_quantities = (
         initial_positions,
         dt,
@@ -228,8 +245,12 @@ def integrate_langevin(
         dt_val = float(_extract_physical(dt, _PHYSICAL_UNITS["time"], "dt"))
         damping_raw = _extract_physical(damping, _PHYSICAL_UNITS["damping"], "damping")
         if mass is None:
-            raise TypeError(
-                "physical unit mode requires an explicit unit-bearing 'mass'"
+            raise UnitContractError(
+                code="LMT-E002",
+                extra={
+                    "argument": "mass",
+                    "reason": "physical unit mode requires an explicit unit-bearing 'mass'",
+                },
             )
         mass_raw = _extract_physical(mass, _PHYSICAL_UNITS["mass"], "mass")
         if temperature is not None:
@@ -242,7 +263,13 @@ def integrate_langevin(
         elif kT is not None:
             kt_val = float(_extract_physical(kT, _PHYSICAL_UNITS["energy"], "kT"))
         else:
-            raise ValueError("physical unit mode requires 'temperature' or 'kT'")
+            raise ArgumentError(
+                code="LMT-E001",
+                extra={
+                    "argument": "temperature/kT",
+                    "requirement": "either 'temperature' or 'kT' in physical mode",
+                },
+            )
 
         vel_raw = (
             None
@@ -255,19 +282,24 @@ def integrate_langevin(
         units_meta: dict[str, str] | None = dict(_PHYSICAL_UNITS)
     else:
         if temperature is not None:
-            raise TypeError(
-                "'temperature' requires a unit-bearing quantity (e.g. K); "
-                "in reduced units pass dimensionless 'kT'"
+            raise UnitContractError(
+                code="LMT-E002",
+                extra={
+                    "argument": "temperature",
+                    "reason": "'temperature' requires a unit-bearing quantity (e.g. K); use 'kT' in reduced mode",
+                },
             )
         if kT is None:
-            if integrator.strip().lower() in (
-                "velocity_verlet",
-                "velocity-verlet",
-                "verlet",
-            ):
+            if integrator in ("velocity_verlet", "velocity-verlet", "verlet"):
                 kt_val = 0.0
             else:
-                raise ValueError("reduced unit mode requires 'kT'")
+                raise ArgumentError(
+                    code="LMT-E001",
+                    extra={
+                        "argument": "kT",
+                        "requirement": "a finite non-negative thermal energy in reduced mode",
+                    },
+                )
         else:
             kt_val = float(kT)
         pos_raw = initial_positions
@@ -287,26 +319,38 @@ def integrate_langevin(
     mass_vec = _expand_per_axis(mass_raw, dim, "mass")
     damping_vec = _expand_per_axis(damping_raw, dim, "damping")
 
-    positions, velocities, u_energy, k_energy, times = _rust.integrate_langevin(
-        dim,
-        list(potential.periods),
-        potential.to_rust_terms(),
-        integrator,
-        dt_val,
-        kt_val,
-        mass_vec,
-        damping_vec,
-        int(n_steps),
-        int(save_every),
-        bool(include_initial),
-        bool(save_velocities),
-        bool(save_energies),
-        bool(wrap_output),
-        int(seed),
-        int(n_threads),
-        pos_arr,
-        vel_arr,
-    )
+    try:
+        positions, velocities, u_energy, k_energy, times = _rust.integrate_langevin(
+            dim,
+            list(potential.periods),
+            potential.to_rust_terms(),
+            integrator,
+            dt_val,
+            kt_val,
+            mass_vec,
+            damping_vec,
+            int(n_steps),
+            int(save_every),
+            bool(include_initial),
+            bool(save_velocities),
+            bool(save_energies),
+            bool(wrap_output),
+            int(seed),
+            int(n_threads),
+            pos_arr,
+            vel_arr,
+        )
+    except ValueError as exc:
+        msg = str(exc)
+        if "numerical divergence" in msg or "non-finite" in msg:
+            raise NumericalDivergenceError(
+                code="LMT-E010",
+                extra={"reason": msg},
+            ) from exc
+        raise ArgumentError(
+            code="LMT-E001",
+            extra={"argument": "langevin_config", "requirement": msg},
+        ) from exc
 
     if physical_mode:
         positions = puw.quantity(positions, _PHYSICAL_UNITS["length"])
@@ -318,8 +362,14 @@ def integrate_langevin(
         if k_energy is not None:
             k_energy = puw.quantity(k_energy, _PHYSICAL_UNITS["energy"])
 
+    methods = list(_INTEGRATOR_REFERENCES.get(integrator, ()))
+    methods.extend(_potential_references(potential))
+    attribution_payload = _record_attribution(
+        "landscapemt.benchlab.integrate_langevin", methods
+    )
+
     metadata: dict[str, Any] = {
-        "integrator": integrator.strip().lower(),
+        "integrator": integrator,
         "dt": dt_val,
         "kT": kt_val,
         "mass": mass_vec,
@@ -333,6 +383,7 @@ def integrate_langevin(
         "unit_system": unit_system,
         "units": units_meta,
         "potential": potential.to_metadata(),
+        "attribution": attribution_payload,
     }
 
     return SimulationResult(

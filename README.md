@@ -6,64 +6,76 @@
 <p align="center">
   <a href="https://github.com/uibcdf/LandscapeMT/issues"><img alt="Issues" src="https://img.shields.io/github/issues/uibcdf/LandscapeMT"></a>
   <a href="https://github.com/uibcdf/LandscapeMT/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/uibcdf/LandscapeMT"></a>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-blue">
-  <img alt="Backend" src="https://img.shields.io/badge/backend-Rust%20%7C%20PyTorch-orange">
 </p>
+
+The planned package targets Python 3.11–3.14 (`>=3.11,<3.15`). See the
+[local development instructions](AGENTS.md#local-development).
 
 ## ⛰️ Overview
 
-**LandscapeMT** is the statistical mechanics and conformational exploration engine of the **MolSysSuite** ecosystem. 
-
-Moving beyond single static structures and raw dynamic trajectories, LandscapeMT provides a comprehensive framework to map, analyze, and infer the Free Energy Landscape (FEL) of molecular systems—ranging from small organic compounds and peptides to large protein complexes. By projecting continuous dynamics into discrete metastable states and transition networks, it serves as a critical bridge between molecular dynamics and advanced drug design.
+**LandscapeMT** is a **MolSysSuite** project for statistical mechanics and
+conformational exploration. It aims to map the conformational free-energy
+landscapes of molecular systems ranging from small molecules and peptides to
+large protein complexes.
 
 ## 🎯 Core Objectives
 
-*   **Metastable State Identification:** Accurately delineate conformational basins to capture the structural diversity of a target.
-*   **Kinetic & Thermodynamic Characterization:** Calculate transition rates, energy barriers, and relative free energies between conformational states.
-*   **Rational Drug Design Support:** Empower structure-based drug discovery by enabling conformational selection, revealing cryptic pockets, and mapping allosteric communication pathways.
-*   **Algorithmic Flexibility:** Unify physics-based simulations with modern generative AI foundation models under a single analytical API.
+- **Conformational state identification.** Describe structural diversity through
+  conformational basins and identify metastable states from suitable dynamics.
+- **Kinetic and thermodynamic characterization.** Estimate populations,
+  relative free energies and barriers in defined coordinates, and transition
+  kinetics where the data support them.
+- **Rational drug design support.** Supply conformational states for selection
+  and downstream pocket, binding, and allostery studies with the corresponding
+  MolSysSuite components.
+- **Methodological flexibility.** Analyze data from physics-based simulations
+  and generative models through a common interface.
 
-## 🚀 Key Methodological Pillars
+## Scientific plan
 
-LandscapeMT is structured to explore the conformational space through four synergistic pathways:
+Start with saved structures and trajectories. Generate new conformations once
+the analysis workflows can measure and validate what the new samples add.
 
-### 1. `landscapemt.sampling` (Enhanced Sampling Orchestration)
-Instead of reinventing molecular dynamics engines, LandscapeMT leverages `molsysmt` to orchestrate advanced sampling strategies across popular simulators (e.g., OpenMM, Plumed) via microservices or run-scripts:
-*   **Adaptive Sampling:** Iterative trajectory spawning from the frontiers of explored conformational space to rapidly discover new basins.
-*   **Thermodynamic Methods:** Parallel Tempering and Replica Exchange Molecular Dynamics (REMD) to overcome high kinetic barriers.
+1. **Equilibrium analysis.** Use MolSysMT descriptors to estimate distributions,
+   basin populations, and relative free-energy profiles with uncertainty. Build
+   on that baseline to discover basins from the data.
+2. **Kinetics and conformational networks.** Use TICA, clustering, and validated
+   Markov state models to identify metastable states and estimate kinetics.
+   Use transition path theory for reactive fluxes and account for trajectories
+   with selected starting conformations.
+3. **Reweighting.** Begin with umbrella sampling and MBAR, with WHAM as an
+   alternative for compatible data. Use protocol-specific estimates for
+   metadynamics.
+4. **Rare events and sampling.** Analyze saved weighted-ensemble results from
+   WESTPA first. Orchestrate adaptive sampling and replica exchange through
+   supported external engines.
+5. **Generative ensembles and exploration.** Evaluate candidates from models
+   such as BioEmu and use PCA, nonlinear learned features, UMAP, or t-SNE for
+   their declared analytical or exploratory roles.
 
-### 2. `landscapemt.networks` (Kinetics & Conformational Networks)
-Projecting the continuous phase space into robust, discrete mathematical models to understand connectivity:
-*   **Markov State Models (MSMs):** Clustering, transition matrix estimation, and implied timescales validation.
-*   **Conformational Markov Networks:** Network theory-based analysis of conformational topology.
-*   **Transition Path Theory (TPT):** Calculation of reactive fluxes and Mean First Passage Times (MFPT) between critical sub-ensembles (e.g., *apo*-inactive to *apo*-active).
+The [scientific development plan](devguide/SCIENTIFIC_PLAN.md) details the
+inputs, results, and validation criteria. It also covers experimental ensemble
+refinement and research pilots for generative path sampling, statistical
+correction, and dynamics emulation.
 
-### 3. `landscapemt.ai` (AI-Driven Landscape Inference)
-Integrating state-of-the-art foundation models via PyTorch to infer and predict conformational states without exhaustive physical simulation:
-*   **Generative Ensembles:** Wrappers for flow-matching and generative models (e.g., BioEmu) to sample Boltzmann-weighted conformations natively.
-*   **Latent Space Projections:** Unsupervised learning (Variational Autoencoders) to extract non-linear collective variables directly from structural ensembles.
+## Trajectory input example
 
-### 4. `landscapemt.thermo` (Thermodynamic Projections & Reweighting)
-Recovering the true unbiased thermodynamics of the system ($F = -k_B T \ln P$):
-*   **Reweighting Algorithms:** Efficient implementations of MBAR and WHAM to unbias data from Metadynamics or Umbrella Sampling.
-*   **Dimensionality Reduction:** Highly optimized TICA, PCA, UMAP, and t-SNE projections to visualize the Free Energy Landscape.
-
-## 💡 Quick API Preview
-
-LandscapeMT relies on the memory-efficient Rust iterators of `molsysmt` to handle massive out-of-core trajectory processing seamlessly.
+LandscapeMT will use MolSysMT for molecular representations, selections,
+trajectory access, and geometry. This example reads selected positions and
+times from a bundled MolSysMT trajectory.
 
 ```python
 import molsysmt as msm
-import landscapemt as lmt
 
-# 1. Ingest trajectory via MolSysMT's Rust core
-traj = msm.convert("trajectory.xtc", to="molsysmt.Trajectory")
-
-# 2. Extract collective variables and reduce dimensionality
-cvs = lmt.thermo.tica(traj, lag_time=10)
-
-# 3. Build a Markov State Model
-msm_model = lmt.networks.msm(cvs, n_states=5)
-
-# 4. Extract metastable macrostates for downstream MolSysSuite modules
-macrostates = msm_model.get_macrostates()
+trajectory = msm.systems["pentalanine"]["traj_pentalanine.h5msm"]
+chunks = msm.Iterator(
+    trajectory,
+    selection='atom_name == "CA"',
+    structure_indices=[0, 3, 8],
+    chunk=2,
+    coordinates=True,
+    time=True,
+)
+for coordinates, times in chunks:
+    print(coordinates.shape, msm.pyunitwizard.get_value(times, to_unit="ps"))
+```

@@ -17,3 +17,12 @@ reporting protocol. Keep repository-specific instructions below.
 ## Local project context
 
 Read [the project README](README.md) for its scientific scope and [the issue inventory](devguide/ISSUE_TRACKING.md) for tracker history.
+
+## Local development
+
+In the MolI workspace, develop LandscapeMT with Python 3.14 in the
+`MolI_dev@3.14` Conda environment.
+
+```bash
+conda activate MolI_dev@3.14
+```

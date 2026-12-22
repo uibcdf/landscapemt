@@ -273,6 +273,68 @@ class Potential(ABC):
             pops[name] = float(mass / z_total)
         return pops
 
+    def reference_mfpt(
+        self,
+        start: float,
+        target: float,
+        *,
+        kT: float,
+        damping: float,
+        mass: float = 1.0,
+        domain: tuple[float, float] | None = None,
+    ) -> float:
+        """Exact 1D overdamped mean first-passage time (Pontryagin / Smoluchowski integral).
+
+        Computes the exact mean time for an overdamped particle with diffusivity
+        `D = kT / (mass * damping)` starting at `start` to first reach `target`,
+        with a reflecting boundary at `-inf` (when `start < target`) or `+inf`
+        (when `start > target`), or at the supplied finite `domain` endpoint.
+        """
+        if self.dim != 1:
+            raise NotImplementedError(
+                "exact Pontryagin MFPT is only implemented for dim == 1"
+            )
+        if self.periods[0] is not None:
+            raise NotImplementedError(
+                "reference_mfpt is only implemented for non-periodic 1D potentials"
+            )
+        if kT <= 0.0 or not math.isfinite(kT):
+            raise ValueError(f"kT must be finite and > 0, got {kT}")
+        if damping <= 0.0 or not math.isfinite(damping):
+            raise ValueError(f"damping must be finite and > 0, got {damping}")
+        if mass <= 0.0 or not math.isfinite(mass):
+            raise ValueError(f"mass must be finite and > 0, got {mass}")
+
+        a, b = float(start), float(target)
+        if a == b:
+            return 0.0
+
+        diff = kT / (mass * damping)
+        low_dom, high_dom = self._default_1d_domain(domain)
+        probe_lo = min(a, b) - 2.0 if math.isinf(low_dom) else low_dom
+        probe_hi = max(a, b) + 2.0 if math.isinf(high_dom) else high_dom
+        u_shift = float(np.min(self.energy(np.linspace(probe_lo, probe_hi, 512))))
+
+        def boltz(z: float) -> float:
+            return math.exp(-(float(self.energy(z)) - u_shift) / kT)
+
+        if a < b:
+            # Reflecting boundary at low_dom (default -inf), absorbing at b.
+            def outer(y: float) -> float:
+                inner, _ = integrate.quad(boltz, low_dom, y, limit=150)
+                return math.exp((float(self.energy(y)) - u_shift) / kT) * inner
+
+            integral, _ = integrate.quad(outer, a, b, limit=150)
+        else:
+            # Reflecting boundary at high_dom (default +inf), absorbing at b.
+            def outer(y: float) -> float:
+                inner, _ = integrate.quad(boltz, y, high_dom, limit=150)
+                return math.exp((float(self.energy(y)) - u_shift) / kT) * inner
+
+            integral, _ = integrate.quad(outer, b, a, limit=150)
+
+        return float(integral / diff)
+
 
 class CompositePotential(Potential):
     """Additive combination of native Rust potential terms."""
@@ -307,6 +369,96 @@ class CompositePotential(Potential):
             "periods": list(self._periods),
             "components": list(self._components),
         }
+
+
+class FreeParticle(Potential):
+    """Zero-potential free particle in `dim` dimensions (`U(x) = 0, grad U(x) = 0`).
+
+    Provides exact analytical reference curves for inertial and overdamped
+    mean-squared displacement (MSD) and velocity autocorrelation under Langevin
+    dynamics.
+    """
+
+    def __init__(
+        self,
+        dim: int = 1,
+        *,
+        periods: Sequence[Period] | None = None,
+    ) -> None:
+        if isinstance(dim, bool) or not isinstance(dim, int) or dim < 1:
+            raise ValueError(f"FreeParticle dim must be an integer >= 1, got {dim}")
+        self._dim = int(dim)
+        self._periods = _normalize_periods(self._dim, periods)
+
+    @property
+    def dim(self) -> int:
+        return self._dim
+
+    @property
+    def periods(self) -> tuple[Period, ...]:
+        return self._periods
+
+    def to_rust_terms(self) -> list[dict[str, Any]]:
+        return [{"kind": "zero"}]
+
+    def to_metadata(self) -> dict[str, Any]:
+        return {
+            "type": "FreeParticle",
+            "dim": self._dim,
+            "periods": list(self._periods),
+        }
+
+    def reference_velocity_autocorrelation(
+        self,
+        times: np.ndarray | Sequence[float],
+        *,
+        kT: float,
+        damping: float,
+        mass: float = 1.0,
+    ) -> np.ndarray:
+        """Exact inertial velocity autocorrelation per axis: `(kT / m) * exp(-gamma * t)`."""
+        t = np.asarray(times, dtype=np.float64)
+        if kT < 0.0 or damping < 0.0 or mass <= 0.0:
+            raise ValueError("kT >= 0, damping >= 0, and mass > 0 are required")
+        return (kT / mass) * np.exp(-damping * t)
+
+    def reference_msd(
+        self,
+        times: np.ndarray | Sequence[float],
+        *,
+        kT: float,
+        damping: float,
+        mass: float = 1.0,
+        regime: str = "inertial",
+        per_axis: bool = False,
+    ) -> np.ndarray:
+        """Exact analytical mean-squared displacement for Langevin diffusion.
+
+        - `regime="inertial"`: `2 * d_eff * D * [t - (1 - exp(-gamma * t)) / gamma]`
+          (ballistic `~ t^2` at short times, diffusive `~ 2 * d_eff * D * t` at long times).
+        - `regime="overdamped"`: `2 * d_eff * D * t` for all `t >= 0`.
+        where `D = kT / (m * gamma)` and `d_eff = 1` if `per_axis` else `self.dim`.
+        """
+        t = np.asarray(times, dtype=np.float64)
+        if kT < 0.0 or mass <= 0.0:
+            raise ValueError("kT >= 0 and mass > 0 are required")
+        d_eff = 1.0 if per_axis else float(self._dim)
+        reg = regime.strip().lower()
+        if reg == "inertial":
+            if damping == 0.0:
+                return d_eff * (kT / mass) * (t * t)
+            if damping < 0.0:
+                raise ValueError("damping must be >= 0")
+            diff = kT / (mass * damping)
+            return 2.0 * d_eff * diff * (t - (1.0 - np.exp(-damping * t)) / damping)
+        if reg == "overdamped":
+            if damping <= 0.0:
+                raise ValueError("overdamped regime requires damping > 0")
+            diff = kT / (mass * damping)
+            return 2.0 * d_eff * diff * t
+        raise ValueError(
+            f"unknown regime '{regime}'; expected 'inertial' or 'overdamped'"
+        )
 
 
 class Harmonic(Potential):
@@ -362,6 +514,56 @@ class Harmonic(Potential):
             "stiffness": list(self.stiffness),
             "periods": list(self._periods),
         }
+
+    def reference_position_autocorrelation(
+        self,
+        times: np.ndarray | Sequence[float],
+        *,
+        kT: float,
+        damping: float,
+        mass: float = 1.0,
+        axis: int = 0,
+        regime: str = "inertial",
+    ) -> np.ndarray:
+        """Exact analytical position autocorrelation `C_x(t) = <(x(0)-x0)(x(t)-x0)>`."""
+        if not (0 <= axis < self._dim):
+            raise ValueError(f"axis must be in [0, {self._dim}), got {axis}")
+        k = self.stiffness[axis]
+        if k <= 0.0:
+            raise ValueError(
+                "reference_position_autocorrelation requires stiffness > 0"
+            )
+        if kT < 0.0 or mass <= 0.0:
+            raise ValueError("kT >= 0 and mass > 0 are required")
+
+        t = np.asarray(times, dtype=np.float64)
+        var_eq = kT / k
+        reg = regime.strip().lower()
+        if reg == "overdamped":
+            if damping <= 0.0:
+                raise ValueError("overdamped regime requires damping > 0")
+            return var_eq * np.exp(-(k / (mass * damping)) * t)
+
+        if reg != "inertial":
+            raise ValueError(
+                f"unknown regime '{regime}'; expected 'inertial' or 'overdamped'"
+            )
+        if damping < 0.0:
+            raise ValueError("damping must be >= 0")
+
+        omega0_sq = k / mass
+        half_g = 0.5 * damping
+        disc = omega0_sq - half_g * half_g
+        env = var_eq * np.exp(-half_g * t)
+        if disc > 1e-12:
+            omega_d = math.sqrt(disc)
+            return env * (
+                np.cos(omega_d * t) + (half_g / omega_d) * np.sin(omega_d * t)
+            )
+        if abs(disc) <= 1e-12:
+            return env * (1.0 + half_g * t)
+        eta = math.sqrt(-disc)
+        return env * (np.cosh(eta * t) + (half_g / eta) * np.sinh(eta * t))
 
 
 class DoubleWell1D(Potential):

@@ -18,3 +18,11 @@ landscapemt/_version.py
 
 # Rust build artifacts
 rust/target/
+
+# Sphinx build artifacts
+docs/_build/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+

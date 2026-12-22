@@ -50,4 +50,20 @@ SIGNALS = {
         "description": "Periodic backbone dihedral extraction via MolSysMT.",
         "level": "INFO",
     },
+    "landscapemt.diagnostics.autocorrelation": {
+        "description": "FFT time autocorrelation estimation on trajectory series.",
+        "level": "INFO",
+    },
+    "landscapemt.diagnostics.mean_squared_displacement": {
+        "description": "FFT mean-squared displacement estimation on trajectory coordinates.",
+        "level": "INFO",
+    },
+    "landscapemt.diagnostics.kinetic_temperature": {
+        "description": "Equipartition kinetic temperature estimation from velocities.",
+        "level": "INFO",
+    },
+    "landscapemt.diagnostics.estimate_natural_period": {
+        "description": "Natural harmonic period estimation for integration step guidance.",
+        "level": "INFO",
+    },
 }

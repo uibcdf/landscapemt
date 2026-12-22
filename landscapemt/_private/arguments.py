@@ -134,5 +134,16 @@ ARGUMENT_DIGESTERS = {
     "residue_index": lambda value: (
         None if value is None else digest_int(value, "residue_index", minimum=0)
     ),
+    # Diagnostics
+    "series": lambda value: value,
+    "positions": lambda value: value,
+    "velocities": lambda value: value,
+    "stiffness": lambda value: value,
+    "max_lag": lambda value: (
+        None if value is None else digest_int(value, "max_lag", minimum=0)
+    ),
+    "subtract_mean": lambda value: digest_bool(value, "subtract_mean"),
+    "normalize": lambda value: digest_bool(value, "normalize"),
+    "per_axis": lambda value: digest_bool(value, "per_axis"),
     "skip_digestion": lambda value: digest_bool(value, "skip_digestion"),
 }

@@ -33,6 +33,8 @@ pub fn minimum_image(dx: f64, period: Period) -> f64 {
 
 #[derive(Clone, Debug)]
 pub enum PotentialTerm {
+    /// Identically zero potential energy surface (free particle in any dimension).
+    Zero,
     /// Multidimensional harmonic well or umbrella restraint:
     /// `U(x) = 0.5 * sum_i k_i * (dx_i)^2` (using minimum-image on periodic axes).
     Harmonic {
@@ -153,6 +155,7 @@ impl CompositePotential {
 
 fn validate_term(term: &PotentialTerm, dim: usize) -> Result<(), String> {
     match term {
+        PotentialTerm::Zero => {}
         PotentialTerm::Harmonic { centers, stiffness } => {
             if centers.len() != dim || stiffness.len() != dim {
                 return Err(format!(
@@ -293,6 +296,7 @@ fn validate_term(term: &PotentialTerm, dim: usize) -> Result<(), String> {
 #[inline]
 fn accumulate_term(term: &PotentialTerm, x: &[f64], periods: &[Period], grad: &mut [f64]) -> f64 {
     match term {
+        PotentialTerm::Zero => 0.0,
         PotentialTerm::Harmonic { centers, stiffness } => {
             let mut u = 0.0;
             for d in 0..x.len() {

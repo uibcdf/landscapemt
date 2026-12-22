@@ -36,6 +36,7 @@ fn parse_term(dict: &Bound<'_, PyDict>) -> PyResult<PotentialTerm> {
         .extract()?;
 
     match kind.as_str() {
+        "zero" => Ok(PotentialTerm::Zero),
         "harmonic" => Ok(PotentialTerm::Harmonic {
             centers: get_vec_f64(dict, "centers")?,
             stiffness: get_vec_f64(dict, "stiffness")?,

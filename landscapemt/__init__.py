@@ -54,7 +54,7 @@ def dependency_info(format: str = "table"):
 
 
 # 4. Scientific subpackages.
-from . import benchlab, equilibrium
+from . import benchlab, diagnostics, equilibrium
 
 __all__ = [
     "ArgumentError",
@@ -67,5 +67,6 @@ __all__ = [
     "attribution",
     "benchlab",
     "dependency_info",
+    "diagnostics",
     "equilibrium",
 ]

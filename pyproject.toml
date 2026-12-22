@@ -53,6 +53,7 @@ target = "landscapemt._rust"
 path = "rust/Cargo.toml"
 binding = "PyO3"
 py-limited-api = "cp311"
+debug = false
 features = ["extension-module"]
 cargo-manifest-args = ["--locked"]
 

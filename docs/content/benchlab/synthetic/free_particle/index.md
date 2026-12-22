@@ -5,9 +5,9 @@ moving from deterministic classical mechanics to thermalized Brownian motion
 and Einstein diffusion:
 
 1. **[Classical mechanics ($k_B T = 0$)](classical.ipynb)**: frictionless
-   Newtonian motion, deterministic viscous damping, and verification that all
-   inertial integrators reduce cleanly to classical mechanics at zero
-   temperature (both free and harmonic).
+   Newtonian motion, deterministic viscous braking (including $\Delta t$
+   convergence and 3D anisotropic friction), and overdamped stationarity at
+   zero temperature.
 2. **[Brownian trajectories and thermalization](brownian_and_thermalization.ipynb)**:
    2D/3D Brownian walks, Maxwell–Boltzmann velocities, instantaneous kinetic
    temperature fluctuations ($\chi^2$ spikes and cumulative convergence), and

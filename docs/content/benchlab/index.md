@@ -10,7 +10,7 @@ thermodynamic and kinetic estimators.
 
 | Collection | Purpose | Current cases |
 | --- | --- | --- |
-| [Synthetic systems](synthetic/index.md) | Controlled 1D, 2D, 3D, and discrete models with exact analytical, quadrature, or operator references. | `free_particle`, `harmonic_well` (more cases planned per `devguide/BENCHLAB_PLAN.md`). |
+| [Synthetic systems](synthetic/index.md) | Controlled 1D, 2D, 3D, and discrete models with exact analytical, quadrature, or operator references. | `free_particle`, `harmonic_well`, `asymmetric_double_well` (more cases planned per `devguide/BENCHLAB_PLAN.md`). |
 | [Benchmarks](benchmarks/index.md) | Cross-system quantitative comparisons of integrators, backends, and estimators. | `integrators` |
 
 ```{toctree}

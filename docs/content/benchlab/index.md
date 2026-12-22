@@ -10,7 +10,7 @@ thermodynamic and kinetic estimators.
 
 | Collection | Purpose | Current cases |
 | --- | --- | --- |
-| [Synthetic systems](synthetic/index.md) | Controlled 1D, 2D, 3D, and discrete models with exact analytical, quadrature, or operator references. | `free_particle`, `harmonic_well`, `asymmetric_double_well` (more cases planned per `devguide/BENCHLAB_PLAN.md`). |
+| [Synthetic systems](synthetic/index.md) | Controlled 1D, 2D, 3D, and discrete models with exact analytical, quadrature, or operator references. | `1d/` (`free_particle`, `harmonic_well`, `asymmetric_double_well`), `2d/` (`harmonic_well`), `3d/` (`free_particle`, `harmonic_well`, `embedded_double_well`). |
 | [Benchmarks](benchmarks/index.md) | Cross-system quantitative comparisons of integrators, backends, and estimators. | `integrators` |
 
 ```{toctree}
@@ -23,7 +23,8 @@ benchmarks/index
 
 ## Study unit contract
 
-Case directories use descriptive, unnumbered names so navigation can grow
+Case directories are organized by dimensionality (`1d/`, `2d/`, `3d/`, and
+planned `discrete/`) with descriptive, unnumbered names so navigation can grow
 without breaking references. Each study separates:
 
 1. **Question and system**: physical equations, parameters, periodicity, and units.

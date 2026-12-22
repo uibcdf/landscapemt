@@ -71,18 +71,30 @@ landscapemt/
 │       └── benchlab/
 │           ├── index.md          # Collection overview, case map, and study contract
 │           ├── methodology.md    # Units, dt rationale, execution tiers, and evidence rules
-│           ├── synthetic/        # Analytical 1D, 2D, 3D, and discrete reference systems
+│           ├── synthetic/        # Analytical reference systems grouped by dimension
 │           │   ├── index.md
-│           │   ├── free_particle/
-│           │   ├── harmonic_well/
-│           │   ├── asymmetric_double_well/
-│           │   ├── periodic_torsion_1d/
-│           │   ├── multiwell_1d/
-│           │   ├── discrete_markov_network/
-│           │   ├── muller_brown_2d/
-│           │   ├── hidden_slow_coordinate_2d/
-│           │   ├── triple_well_and_funnels/
-│           │   └── two_lj_particles_3d/
+│           │   ├── 1d/
+│           │   │   ├── index.md
+│           │   │   ├── free_particle/
+│           │   │   ├── harmonic_well/
+│           │   │   ├── asymmetric_double_well/
+│           │   │   ├── periodic_torsion/
+│           │   │   └── multiwell/
+│           │   ├── 2d/
+│           │   │   ├── index.md
+│           │   │   ├── harmonic_well/
+│           │   │   ├── muller_brown/
+│           │   │   ├── hidden_slow_coordinate/
+│           │   │   └── triple_well/
+│           │   ├── 3d/
+│           │   │   ├── index.md
+│           │   │   ├── free_particle/
+│           │   │   ├── harmonic_well/
+│           │   │   ├── embedded_double_well/
+│           │   │   └── two_lj_particles/
+│           │   └── discrete/
+│           │       ├── index.md
+│           │       └── markov_network/
 │           ├── molecular/        # Molecular trajectories and reference systems
 │           │   ├── index.md
 │           │   ├── pentalanine/
@@ -113,18 +125,25 @@ around five explicit parts:
 
 ### Synthetic systems (`docs/content/benchlab/synthetic/`)
 
+Grouped cleanly by dimensionality (`1d/`, `2d/`, `3d/`, and `discrete/`) so
+each level isolates the physical phenomena native to that dimension:
+
 | Case | Dim | Immediate scope (Integrators & Phase 1) | Later scope (Phases 2–5 & BME) |
 | --- | :-: | --- | --- |
-| `free_particle` | 1D/3D | Newtonian ($\gamma = 0$), damped ($T = 0$), and Langevin ($T > 0$) dynamics; Maxwell–Boltzmann velocities; per-axis kinetic temperature; $C_v(t) = (k_B T / m) e^{-\gamma t}$; exact inertial $\text{MSD}(t) = 2D\,[t - \gamma^{-1}(1 - e^{-\gamma t})]$ vs exact overdamped $\text{MSD}(t) = 2Dt$ with $D = k_B T / (m \gamma)$. | Diffusivity checks on unwrapped periodic coordinates and thermostat verification. |
-| `harmonic_well` | 1D/2D/3D | Energy conservation (`velocity_verlet`); equipartition; underdamped, critical ($\gamma_c = 2 \omega_0$), and overdamped regimes; non-equilibrium relaxation; $\Delta t$ discretization bias across all 7 integrators; time-step selection from $T_0 = 2\pi\sqrt{m/k}$. | Unimodal negative control for basin discovery (no spurious splitting); anisotropic 2D PCA baseline; analytical umbrella-bias reference. |
-| `asymmetric_double_well` | 1D | Two-state (`left`/`right` or `on`/`off`) equilibrium validation against exact quadrature bin masses (`reference_bin_densities`), `free_energy_profile`, `basin_populations`, trajectory/block uncertainty, cumulative convergence, and transition-count sufficiency. | Two-state MSM, MFPT vs exact Kramers/Fokker–Planck rates, biased-start short trajectories, MBAR/WHAM umbrella sampling, metadynamics, Hummer–Szabo pulling, synthetic WESTPA, and synthetic BME experimental refinement. |
-| `periodic_torsion_1d` | 1D | `PeriodicCosine1D` vs seamless $C^2$ `Tabulated1D(periodic=True)` across $\pm\pi$; wrapped vs unwrapped trajectories; wrap-around basins and `deg`/`rad` PyUnitWizard conversion. | Rotational diffusion, periodic MSMs, and periodic biasing. |
-| `multiwell_1d` | 1D | Multi-basin 1D landscapes (oscillatory multiwell and Prinz triple well) exercising `CustomPotential` (reverse-mode AD) and `Tabulated1D`. | Data-driven basin discovery (density peak clustering), multi-timescale MSM/PCCA+, and held-out synthetic BME observable tests. |
-| `discrete_markov_network` | Discrete | — (added in Milestone 3 ahead of Phase 2). | Exact 4–6 state Markov network with analytical stationary populations $\pi$, implied timescales, MFPTs, committors, reactive fluxes (TPT), and controlled trajectory-boundary/gap tests. |
-| `muller_brown_2d` | 2D | `MullerBrown2D` multi-trajectory sampling, 2D free-energy surface estimation, and explicit undersampled-bin flagging (`LMT-W010`). | TPT (committors, reactive fluxes, dominant paths), 2D metadynamics, adaptive sampling, and generative path-sampling pilots. |
-| `hidden_slow_coordinate_2d` | 2D | Coupled and rotated `DoubleWell2D` contrasting the true 2D landscape against a misleading 1D projection. | Primary benchmark for PCA vs TICA, MSM vs HMM memory diagnostics, and VAMPnets. |
-| `triple_well_and_funnels` | 2D/3D | Anisotropic/elliptical Gaussian-kernel triple well and 2D/3D funnel potentials, with safe-$\Delta t$ estimation from maximum curvature. | Hierarchical basin clustering, configurational entropy, replica exchange (REMD), and density-distortion checks for UMAP/t-SNE. |
-| `two_lj_particles_3d` | 3D | Association–dissociation of two Lennard-Jones particles in a periodic cubic box against the exact 3D geometric-entropy reference (spherical shell area inside a periodic cube). Cross-validates Rust reduced-mass relative-coordinate dynamics against explicit two-particle OpenMM trajectories. | Bridge to OpenMM + MolSysMT atomistic workflows and standard binding free-energy reweighting. |
+| `1d/free_particle` | 1D | Newtonian ($\gamma = 0$), damped ($T = 0$), and Langevin ($T > 0$) dynamics; 1D Gaussian velocities & $\chi^2_1$ kinetic temperature; $C_v(t) = (k_B T / m) e^{-\gamma t}$; exact inertial $\text{MSD}(t) = 2D\,[t - \gamma^{-1}(1 - e^{-\gamma t})]$ vs exact overdamped $\text{MSD}(t) = 2Dt$. | Diffusivity checks on unwrapped periodic coordinates and thermostat verification. |
+| `1d/harmonic_well` | 1D | Energy conservation (`velocity_verlet`); $\omega_0 \Delta t = 2$ stability limit; thermal bath coupling ($\gamma = 0$ vs $\gamma > 0$); Boltzmann weights & $Z$ cancellation; 1D equipartition; burn-in bias; Phase 1 profile recovery; underdamped/critical/overdamped $C_x(t)$ and Smoluchowski limit. | Unimodal negative control for basin discovery and analytical umbrella-bias reference. |
+| `1d/asymmetric_double_well` | 1D | Symmetric vs asymmetric anatomy, local periods, classical orbits & basins of attraction; `on`/`off` thermodynamics ($K_A, K_D, \Delta F$), mass invariance & anharmonic equipartition; Phase 1 `free_energy_profile` & `basin_populations`; high-barrier trapping negative case; two-state master equation, recrossing vs core sets, detailed balance, exact Pontryagin `reference_mfpt`, and Kramers turnover. | Two-state MSM, biased-start short trajectories, MBAR/WHAM umbrella sampling, metadynamics, Hummer–Szabo pulling, synthetic WESTPA, and synthetic BME experimental refinement. |
+| `1d/periodic_torsion` | 1D | `PeriodicCosine1D` vs seamless $C^2$ `Tabulated1D(periodic=True)` across $\pm\pi$; wrapped vs unwrapped trajectories; wrap-around basins and `deg`/`rad` PyUnitWizard conversion. | Rotational diffusion, periodic MSMs, and periodic biasing. |
+| `1d/multiwell` | 1D | Multi-basin 1D landscapes (oscillatory multiwell and Prinz triple well) exercising `CustomPotential` (reverse-mode AD) and `Tabulated1D`. | Data-driven basin discovery (density peak clustering), multi-timescale MSM/PCCA+, and held-out synthetic BME observable tests. |
+| `2d/harmonic_well` | 2D | Coupled 2D harmonic well with anisotropic mass/damping: exact covariance $\Sigma = k_B T H^{-1}$, PCA principal axes, 2D free-energy contours, and microscopic time-reversibility $C_{xy}(\tau) = C_{yx}(\tau)$. | Unimodal 2D negative control and analytical PCA baseline. |
+| `2d/muller_brown` | 2D | `MullerBrown2D` multi-trajectory sampling, 2D free-energy surface estimation, and explicit undersampled-bin flagging (`LMT-W010`). | TPT (committors, reactive fluxes, dominant paths), 2D metadynamics, adaptive sampling, and generative path-sampling pilots. |
+| `2d/hidden_slow_coordinate` | 2D | Coupled and rotated `DoubleWell2D` contrasting the true 2D landscape against a misleading 1D projection. | Primary benchmark for PCA vs TICA, MSM vs HMM memory diagnostics, and VAMPnets. |
+| `2d/triple_well` | 2D | Anisotropic/elliptical Gaussian-kernel triple well and 2D funnel potentials, with safe-$\Delta t$ estimation from maximum curvature. | Hierarchical basin clustering, replica exchange (REMD), and density-distortion checks for UMAP/t-SNE. |
+| `3d/free_particle` | 3D | 3D anisotropic friction vectors, 3D Brownian walks, Maxwell–Boltzmann speed distribution $p(\|\mathbf{v}\|)$ & $\chi^2_3$ kinetic temperature, and $6Dt$ Einstein scaling ($\langle E_k \rangle = \frac{3}{2}RT$). | 3D unwrapped periodic diffusion and multi-axis thermostat tests. |
+| `3d/harmonic_well` | 3D | Full 3D harmonic equipartition ($\langle U \rangle = \langle K \rangle = \frac{3}{2}RT$) and radial geometric entropy showing $F(r) = \frac{1}{2}kr^2 - 2RT\ln r \neq U(r)$ via Phase 1 `free_energy_profile`. | 3D funnel configurational entropy and radial CV Jacobian reference. |
+| `3d/embedded_double_well` | 3D | 3D double well in $x$ with orthogonal harmonic channel in $(y, z)$ via `CustomPotential`: 6D partition-function factorization $Z = Z_x Z_y Z_z Z_{\mathbf{v}}$, mass invariance, and harmonic vs anharmonic equipartition. | 3D collective-variable projection reference. |
+| `3d/two_lj_particles` | 3D | Association–dissociation of two Lennard-Jones particles in a periodic cubic box against the exact 3D geometric-entropy reference (spherical shell area inside a periodic cube). Cross-validates Rust reduced-mass relative-coordinate dynamics against explicit two-particle OpenMM trajectories. | Bridge to OpenMM + MolSysMT atomistic workflows and standard binding free-energy reweighting. |
+| `discrete/markov_network` | Discrete | — (added in Milestone 3 ahead of Phase 2). | Exact 4–6 state Markov network with analytical stationary populations $\pi$, implied timescales, MFPTs, committors, reactive fluxes (TPT), and controlled trajectory-boundary/gap tests. |
 
 ### Negative and adversarial validation cases
 

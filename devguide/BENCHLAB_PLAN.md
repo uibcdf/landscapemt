@@ -91,7 +91,8 @@ landscapemt/
 │           │   │   ├── free_particle/
 │           │   │   ├── harmonic_well/
 │           │   │   ├── embedded_double_well/
-│           │   │   └── two_lj_particles/
+│           │   │   ├── two_lj_particles/
+│           │   │   └── funnel/
 │           │   └── discrete/
 │           │       ├── index.md
 │           │       └── markov_network/
@@ -143,6 +144,7 @@ each level isolates the physical phenomena native to that dimension:
 | `3d/harmonic_well` | 3D | Full 3D harmonic equipartition ($\langle U \rangle = \langle K \rangle = \frac{3}{2}RT$) and radial geometric entropy showing $F(r) = \frac{1}{2}kr^2 - 2RT\ln r \neq U(r)$ via Phase 1 `free_energy_profile`. | 3D funnel configurational entropy and radial CV Jacobian reference. |
 | `3d/embedded_double_well` | 3D | 3D double well in $x$ with orthogonal harmonic channel in $(y, z)$ via `CustomPotential`: 6D partition-function factorization $Z = Z_x Z_y Z_z Z_{\mathbf{v}}$, mass invariance, and harmonic vs anharmonic equipartition. | 3D collective-variable projection reference. |
 | `3d/two_lj_particles` | 3D | Association–dissociation of two Lennard-Jones particles in a periodic cubic box against the exact 3D geometric-entropy reference (spherical shell area inside a periodic cube). Cross-validates Rust reduced-mass relative-coordinate dynamics against explicit two-particle OpenMM trajectories. | Bridge to OpenMM + MolSysMT atomistic workflows and standard binding free-energy reweighting. |
+| `3d/funnel` | 3D | Anisotropic 3D Gaussian folding funnel with deep native core and peripheral traps: 3D positive-definiteness & curvature $\Delta t$, enthalpy-vs-entropy radial PMF $F(r)$ across temperature, and 2D projection views. | Hierarchical 3D basin clustering, replica exchange (REMD), and density-distortion checks for UMAP/t-SNE. |
 | `discrete/markov_network` | Discrete | — (added in Milestone 3 ahead of Phase 2). | Exact 4–6 state Markov network with analytical stationary populations $\pi$, implied timescales, MFPTs, committors, reactive fluxes (TPT), and controlled trajectory-boundary/gap tests. |
 
 ### Negative and adversarial validation cases

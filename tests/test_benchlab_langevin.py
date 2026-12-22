@@ -16,6 +16,7 @@ from landscapemt.benchlab import (
     DoubleWell2D,
     GaussianMix,
     Harmonic,
+    HierarchicalFunnel2D,
     MullerBrown2D,
     PeriodicCosine1D,
     Polynomial1D,
@@ -759,3 +760,67 @@ def test_tabulated_2d_bicubic_spline_mixed_periodicity_and_sampling():
     assert float(np.min(xs)) >= -math.pi
     assert float(np.max(xs)) < math.pi
     assert np.all(np.isfinite(res.positions))
+
+
+@pytest.mark.physical
+def test_hierarchical_funnel_2d_native_matches_custom_potential():
+    """Verify native HierarchicalFunnel2D against CustomPotential AD and finite differences."""
+    native = HierarchicalFunnel2D()
+    custom = CustomPotential(
+        "0.5 * (x^2 + y^2) - (a0 + a1 * sin(b1 * x) + a2 * sin(b2 * x) + a3 * sin(b3 * y)) * exp(-0.5 * (x^2 + y^2)^2)",
+        variables=("x", "y"),
+        parameters={
+            "a0": 4.0,
+            "a1": 1.6,
+            "a2": 0.8,
+            "a3": 1.2,
+            "b1": 6.0,
+            "b2": 15.0,
+            "b3": 6.0,
+        },
+    )
+    rng = np.random.default_rng(2009)
+    pts = rng.uniform(-1.5, 1.5, size=(128, 2))
+    u_nat, g_nat = native.energy_and_gradient(pts)
+    u_cus, g_cus = custom.energy_and_gradient(pts)
+    np.testing.assert_allclose(u_nat, u_cus, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(g_nat, g_cus, rtol=1e-12, atol=1e-12)
+
+    # Finite-difference spot check
+    p = np.array([0.23, -0.41])
+    g = native.gradient(p)
+    eps = 1e-6
+    for d in range(2):
+        xp, xm = p.copy(), p.copy()
+        xp[d] += eps
+        xm[d] -= eps
+        fd = (native.energy(xp) - native.energy(xm)) / (2.0 * eps)
+        assert abs(g[d] - fd) < 1e-6
+
+    # Identical overdamped Langevin trajectories from identical seed
+    r_nat = integrate_langevin(
+        native,
+        initial_positions=[[0.14, 0.25], [-0.72, 0.21]],
+        n_steps=1000,
+        dt=0.003,
+        damping=10.0,
+        kT=0.9,
+        integrator="leimkuhler_matthews",
+        save_every=20,
+        seed=42,
+        n_threads=2,
+    )
+    r_cus = integrate_langevin(
+        custom,
+        initial_positions=[[0.14, 0.25], [-0.72, 0.21]],
+        n_steps=1000,
+        dt=0.003,
+        damping=10.0,
+        kT=0.9,
+        integrator="leimkuhler_matthews",
+        save_every=20,
+        seed=42,
+        n_threads=2,
+    )
+    np.testing.assert_allclose(r_nat.positions, r_cus.positions, rtol=1e-10, atol=1e-10)
+    assert native.to_metadata()["type"] == "HierarchicalFunnel2D"

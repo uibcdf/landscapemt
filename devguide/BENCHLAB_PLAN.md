@@ -85,7 +85,8 @@ landscapemt/
 │           │   │   ├── harmonic_well/
 │           │   │   ├── muller_brown/
 │           │   │   ├── hidden_slow_coordinate/
-│           │   │   └── triple_well/
+│           │   │   ├── triple_well/
+│           │   │   └── hierarchical_funnel/
 │           │   ├── 3d/
 │           │   │   ├── index.md
 │           │   │   ├── free_particle/
@@ -140,6 +141,7 @@ each level isolates the physical phenomena native to that dimension:
 | `2d/muller_brown` | 2D | `MullerBrown2D` multi-trajectory sampling, 2D free-energy surface estimation, and explicit undersampled-bin flagging (`LMT-W010`). | TPT (committors, reactive fluxes, dominant paths), 2D metadynamics, adaptive sampling, and generative path-sampling pilots. |
 | `2d/hidden_slow_coordinate` | 2D | Coupled and rotated `DoubleWell2D` contrasting the true 2D landscape against a misleading 1D projection. | Primary benchmark for PCA vs TICA, MSM vs HMM memory diagnostics, and VAMPnets. |
 | `2d/triple_well` | 2D | Anisotropic/elliptical Gaussian-kernel triple well and 2D funnel potentials, with safe-$\Delta t$ estimation from maximum curvature. | Hierarchical basin clustering, replica exchange (REMD), and density-distortion checks for UMAP/t-SNE. |
+| `2d/hierarchical_funnel` | 2D | 2D hierarchical funnel from Prada-Gracia et al. (*PLoS Comput Biol* 2009): native `HierarchicalFunnel2D` vs `CustomPotential` AD, six basins (`a–f`) in two super-basins, overdamped sampling, and Phase 1 2D equilibrium. | Primary benchmark for Conformational Markov Networks (CMN), Stochastic Steepest Descent (SSD), free-energy & temporal basin hierarchies, and Markovianity tests ($R_\tau$, Chapman–Kolmogorov $D_{\mathrm{KL}}$). |
 | `3d/free_particle` | 3D | 3D anisotropic friction vectors, 3D Brownian walks, Maxwell–Boltzmann speed distribution $p(\|\mathbf{v}\|)$ & $\chi^2_3$ kinetic temperature, and $6Dt$ Einstein scaling ($\langle E_k \rangle = \frac{3}{2}RT$). | 3D unwrapped periodic diffusion and multi-axis thermostat tests. |
 | `3d/harmonic_well` | 3D | Full 3D harmonic equipartition ($\langle U \rangle = \langle K \rangle = \frac{3}{2}RT$) and radial geometric entropy showing $F(r) = \frac{1}{2}kr^2 - 2RT\ln r \neq U(r)$ via Phase 1 `free_energy_profile`. | 3D funnel configurational entropy and radial CV Jacobian reference. |
 | `3d/embedded_double_well` | 3D | 3D double well in $x$ with orthogonal harmonic channel in $(y, z)$ via `CustomPotential`: 6D partition-function factorization $Z = Z_x Z_y Z_z Z_{\mathbf{v}}$, mass invariance, and harmonic vs anharmonic equipartition. | 3D collective-variable projection reference. |

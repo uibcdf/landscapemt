@@ -59,6 +59,15 @@ fn parse_term(dict: &Bound<'_, PyDict>) -> PyResult<PotentialTerm> {
         "muller_brown_2d" => Ok(PotentialTerm::MullerBrown2D {
             scale: get_f64(dict, "scale")?,
         }),
+        "hierarchical_funnel_2d" => Ok(PotentialTerm::HierarchicalFunnel2D {
+            a0: get_f64(dict, "a0")?,
+            a1: get_f64(dict, "a1")?,
+            a2: get_f64(dict, "a2")?,
+            a3: get_f64(dict, "a3")?,
+            b1: get_f64(dict, "b1")?,
+            b2: get_f64(dict, "b2")?,
+            b3: get_f64(dict, "b3")?,
+        }),
         "double_well_2d" => Ok(PotentialTerm::DoubleWell2D {
             barrier_x: get_f64(dict, "barrier_x")?,
             x0: get_f64(dict, "x0")?,

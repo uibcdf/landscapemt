@@ -65,6 +65,18 @@ pub enum PotentialTerm {
     MullerBrown2D {
         scale: f64,
     },
+    /// 2D hierarchical funnel-like potential from Prada-Gracia et al.
+    /// (PLoS Comput Biol 2009, 5(6): e1000415):
+    /// `V(x, y) = 0.5*(x^2 + y^2) - (a0 + a1*sin(b1*x) + a2*sin(b2*x) + a3*sin(b3*y)) * exp(-0.5*(x^2 + y^2)^2)`.
+    HierarchicalFunnel2D {
+        a0: f64,
+        a1: f64,
+        a2: f64,
+        a3: f64,
+        b1: f64,
+        b2: f64,
+        b3: f64,
+    },
     /// 2D double well with optional harmonic coupling and axis rotation:
     /// `(u, w) = R(rotation) * (x, y)`,
     /// `U = barrier_x * ((u/x0)^2 - 1)^2 + asymmetry_x * (u/x0) + 0.5 * k_y * (w - coupling * u)^2`.
@@ -225,6 +237,22 @@ fn validate_term(term: &PotentialTerm, dim: usize) -> Result<(), String> {
                 return Err("MullerBrown2D scale must be finite".to_string());
             }
         }
+        PotentialTerm::HierarchicalFunnel2D {
+            a0,
+            a1,
+            a2,
+            a3,
+            b1,
+            b2,
+            b3,
+        } => {
+            if dim != 2 {
+                return Err(format!("HierarchicalFunnel2D requires dim == 2, got {dim}"));
+            }
+            if ![a0, a1, a2, a3, b1, b2, b3].iter().all(|v| v.is_finite()) {
+                return Err("HierarchicalFunnel2D parameters must be finite".to_string());
+            }
+        }
         PotentialTerm::DoubleWell2D {
             barrier_x,
             x0,
@@ -375,6 +403,30 @@ fn accumulate_term(term: &PotentialTerm, x: &[f64], periods: &[Period], grad: &m
             grad[0] += gx;
             grad[1] += gy;
             energy
+        }
+        PotentialTerm::HierarchicalFunnel2D {
+            a0,
+            a1,
+            a2,
+            a3,
+            b1,
+            b2,
+            b3,
+        } => {
+            let px = x[0];
+            let py = x[1];
+            let r2 = px * px + py * py;
+            let (s1, c1) = (*b1 * px).sin_cos();
+            let (s2, c2) = (*b2 * px).sin_cos();
+            let (s3, c3) = (*b3 * py).sin_cos();
+            let s = *a0 + (*a1) * s1 + (*a2) * s2 + (*a3) * s3;
+            let ds_dx = (*a1) * (*b1) * c1 + (*a2) * (*b2) * c2;
+            let ds_dy = (*a3) * (*b3) * c3;
+            let env = (-0.5 * r2 * r2).exp();
+            let two_r2_s = 2.0 * r2 * s;
+            grad[0] += px + (two_r2_s * px - ds_dx) * env;
+            grad[1] += py + (two_r2_s * py - ds_dy) * env;
+            0.5 * r2 - s * env
         }
         PotentialTerm::DoubleWell2D {
             barrier_x,

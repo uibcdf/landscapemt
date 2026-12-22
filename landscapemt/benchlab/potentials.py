@@ -704,6 +704,67 @@ class MullerBrown2D(Potential):
         return {"type": "MullerBrown2D", "scale": self.scale}
 
 
+class HierarchicalFunnel2D(Potential):
+    """2D hierarchical funnel-like potential from Prada-Gracia et al. (PLoS Comput Biol 2009).
+
+    `V(x, y) = 0.5*(x^2 + y^2) - (a0 + a1*sin(b1*x) + a2*sin(b2*x) + a3*sin(b3*y)) * exp(-0.5*(x^2 + y^2)^2)`.
+
+    Reference
+    ---------
+    Prada-Gracia D, Gómez-Gardeñes J, Echenique P, Falo F (2009)
+    "Exploring the Free Energy Landscape: From Dynamics to Networks and Back",
+    PLoS Comput Biol 5(6): e1000415. doi:10.1371/journal.pcbi.1000415
+    """
+
+    def __init__(
+        self,
+        a0: float = 4.0,
+        a1: float = 1.6,
+        a2: float = 0.8,
+        a3: float = 1.2,
+        b1: float = 6.0,
+        b2: float = 15.0,
+        b3: float = 6.0,
+    ) -> None:
+        self.a0 = float(a0)
+        self.a1 = float(a1)
+        self.a2 = float(a2)
+        self.a3 = float(a3)
+        self.b1 = float(b1)
+        self.b2 = float(b2)
+        self.b3 = float(b3)
+
+    @property
+    def dim(self) -> int:
+        return 2
+
+    def to_rust_terms(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "kind": "hierarchical_funnel_2d",
+                "a0": self.a0,
+                "a1": self.a1,
+                "a2": self.a2,
+                "a3": self.a3,
+                "b1": self.b1,
+                "b2": self.b2,
+                "b3": self.b3,
+            }
+        ]
+
+    def to_metadata(self) -> dict[str, Any]:
+        return {
+            "type": "HierarchicalFunnel2D",
+            "a0": self.a0,
+            "a1": self.a1,
+            "a2": self.a2,
+            "a3": self.a3,
+            "b1": self.b1,
+            "b2": self.b2,
+            "b3": self.b3,
+        }
+
+
 class DoubleWell2D(Potential):
     """2D double well with optional linear coupling and rotation angle (in radians)."""
 

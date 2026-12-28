@@ -90,6 +90,23 @@ def test_argdigest_contracts_and_unknown_keywords():
     assert res.n_frames == 6
 
 
+def test_depdigest_installation_channels():
+    dependencies = lmt.dependency_info(format="dict")["dependencies"]
+    routes = {entry["library"]: entry["install"] for entry in dependencies}
+    for name in (
+        "pyunitwizard",
+        "argdigest",
+        "smonitor",
+        "depdigest",
+        "ackredit",
+        "molsysmt",
+    ):
+        assert routes[name]["conda"] == f"conda install -c uibcdf {name}"
+        assert routes[name]["pypi"] is None
+    for name in ("openmm", "pymbar"):
+        assert routes[name]["conda"] == f"conda install -c conda-forge {name}"
+
+
 @pytest.mark.smoke
 def test_depdigest_info_and_lazy_import_isolation():
     payload = lmt.dependency_info(format="dict")

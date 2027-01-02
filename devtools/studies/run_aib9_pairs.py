@@ -165,7 +165,7 @@ def pilot(output, i, device, resume):
             0, completed_steps=plan.steps_per_child, output_file=last
         )
         if receipt.exists():
-            if sampling.load_adaptive_round(receipt) != done:
+            if sampling.load_adaptive_round(receipt, resolve_links=True) != done:
                 raise ValueError("Changed receipt")
         else:
             done.save(receipt)
@@ -178,7 +178,9 @@ def verified_pairs(output):
     children = []
     for i, name in enumerate(NAMES):
         plan = proposal(i)
-        receipt = sampling.load_adaptive_round(output / f"{name}-complete.json")
+        receipt = sampling.load_adaptive_round(
+            output / f"{name}-complete.json", resolve_links=True
+        )
         if receipt.pending or receipt != plan.with_attempt(
             0,
             completed_steps=plan.steps_per_child,

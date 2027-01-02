@@ -20,6 +20,9 @@ Read [the project README](README.md) for its scientific scope and [the issue inv
 
 ## Local development
 
+For retained Aib₉ trajectories and checkpoint verification, use the
+[development data record](devguide/README.md#local-development-data).
+
 In the MolI workspace, develop LandscapeMT with Python 3.14 in the
 `MolI_dev@3.14` Conda environment.
 

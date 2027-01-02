@@ -11,6 +11,68 @@ The first
 follows unassigned observations and trajectory boundaries through a
 saved Metabasis archive.
 
+## Local development data
+
+On Ixtlilton, **the files outside Git are stored in
+`/fast_data_2/MolI/landscapemt`, outside the checkout**. The
+[site profile](https://git.uibcdf.org/MolI/MolI-git/src/branch/main/devguide/entornos/uibcdf/README.md#datos-de-desarrollo-compartidos)
+defines the storage root. Use these paths on Ixtlilton.
+
+- `/fast_data_2/MolI/landscapemt/local_data/benchlab_runs` holds the
+  complete Aib₉ trajectories, OpenMM checkpoints, logs and receipts.
+- `/fast_data_2/MolI/landscapemt/workspace/diego/e1a20ea` holds the
+  private build products, caches and notebook checkpoints from the
+  original checkout. This snapshot contains 1,899 files. Review it
+  when the local build is replaced and the notebook drafts are settled.
+
+The original checkout uses three symbolic links. `benchlab_runs`
+preserves the paths in the paired run receipts. The links for
+`landscapemt/_rust.abi3.so` and `landscapemt/_version.py` keep
+the editable installation working. Use the explicit data path on
+other machines and build the native extension for the local platform.
+The compact archives in [BenchLab](../docs/content/benchlab/molecular/aib9/index.md)
+support offline lessons and tests directly from Git.
+
+The December 2026 Aib₉ runs were transferred on 1 January 2027.
+LandscapeMT maintains these local records under Diego Prada Gracia's
+custody for reproducibility and trusted checkpoint recovery. The
+[original study](../docs/content/benchlab/molecular/aib9/reference.md)
+documents the source credits, CC BY 4.0 inputs and simulation settings.
+The transferred bundle contains 2,199 files totaling 7,280,341,071 bytes.
+It includes the 10 ns prefixes, 50 ns continuations, matched controls,
+logs and receipts. Keep the archived runs intact and use a separate
+directory for new campaigns. Revisit retention when the recovery
+checks and follow-up experiments are complete.
+
+For the original consumer revision `e1a20ea430a474fc84247f282b06efcdaa5bb89e`,
+use Python 3.14 in `MolI_dev@3.14`. Set `data_root` to the site's
+development data root (`/fast_data_2/MolI` on Ixtlilton) and verify
+the pinned manifest and every member.
+
+```bash
+data="$data_root/landscapemt/local_data"
+printf '%s  %s\n' b543bae767ad4abf915dcd905cb079d82d31e212550b11d8141e93b6f61be8cf "$data/SHA256SUMS" | sha256sum --check
+(cd "$data" && sha256sum --check --quiet SHA256SUMS)
+```
+
+For a fresh offline export use a new file in private scratch. The
+reader checks the original prefix and all block boundaries. Expect
+27 sustained intermediate patterns and one R → L passage.
+
+```bash
+python -m devtools.studies.pack_aib9_controls "$scratch/continuation.npz" --runs "$data/benchlab_runs/aib9_50ns" --prefix "$data/benchlab_runs/aib9_10ns" --blocks 500
+```
+
+The paired receipts reference the original checkout by absolute path.
+The [paired reader](../devtools/studies/run_aib9_pairs.py) resolves the
+trusted link after checking the receipt digest and verifies each child
+checksum. After relocation, the four receipts passed and the regenerated
+`pairs.npz` matched the tracked archive byte for byte. Use the compact
+[paired archive](../docs/content/benchlab/molecular/aib9/pairs.md)
+for portable analysis.
+
+## Scientific workflows
+
 The [conditional population API](../docs/content/conditional_populations.md)
 compares starting groups in a [rotated double well](../docs/content/benchlab/synthetic/2d/hidden_slow_coordinate/conditional_windows.md)
 and in [six alanine runs](../docs/content/cookbook/starting_conformations.ipynb).

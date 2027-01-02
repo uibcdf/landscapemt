@@ -394,6 +394,7 @@ ARGUMENT_DIGESTERS = {
     ),
     # Kinetics
     "archive_file": lambda value: digest_file(value, "archive_file"),
+    "resolve_links": lambda value: digest_bool(value, "resolve_links"),
     "binding": digest_binding,
     "state_ids": digest_state_ids,
     "times": lambda value: value,

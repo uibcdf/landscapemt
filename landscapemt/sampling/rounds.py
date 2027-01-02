@@ -213,8 +213,16 @@ def plan_adaptive_round(
 
 @signal(tags=["sampling"])
 @arg_digest()
-def load_adaptive_round(archive_file, *, skip_digestion: bool = False) -> AdaptiveRound:
-    """Verify a trusted local snapshot by replay, then verify all child files."""
+def load_adaptive_round(
+    archive_file, *, resolve_links: bool = False, skip_digestion: bool = False
+) -> AdaptiveRound:
+    """Verify a trusted local snapshot by replay, then verify all child files.
+
+    For a trusted directory moved behind a symbolic link, set resolve_links
+    to compare the resolved output paths. The original absolute paths must
+    still lead to the recorded files. The snapshot and child checksums are
+    verified in both modes. The returned plan uses the current physical paths.
+    """
     data = json.loads(archive_file.read_text())
     if (
         not isinstance(data, dict)
@@ -231,6 +239,12 @@ def load_adaptive_round(archive_file, *, skip_digestion: bool = False) -> Adapti
         },
     )
     for a in saved["attempts"]:
+        path = a["output_file"]
+        if resolve_links and path is not None:
+            if not isinstance(path, str) or not Path(path).is_absolute():
+                _invalid("archive_file", "absolute output paths")
+            # The original snapshot digest was checked before resolving aliases.
+            a["output_file"] = str(Path(path).resolve())
         plan = plan.with_attempt(
             a["child"],
             completed_steps=a["completed_steps"],

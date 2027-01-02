@@ -21,6 +21,31 @@ def plan(selection):
     )
 
 
+def test_relocated_output_behind_link_preserves_receipt_and_payload(tmp_path):
+    source = tmp_path / "runs"
+    source.mkdir()
+    output = source / "child"
+    output.write_bytes(b"trajectory")
+    draw = s.select_starting_frames([[0, 1]], n_starts=1)
+    original = plan(draw).with_attempt(0, completed_steps=100, output_file=output)
+    receipt = source / "receipt.json"
+    original.save(receipt)
+    recorded = receipt.read_bytes()
+    moved = tmp_path / "external"
+    source.rename(moved)
+    source.symlink_to(moved, target_is_directory=True)
+    with pytest.raises(ArgumentError):
+        s.load_adaptive_round(receipt)
+    recovered = s.load_adaptive_round(receipt, resolve_links=True)
+    assert recovered == plan(draw).with_attempt(
+        0, completed_steps=100, output_file=moved / "child"
+    )
+    assert receipt.read_bytes() == recorded
+    output.write_bytes(b"changed")
+    with pytest.raises(ArgumentError):
+        s.load_adaptive_round(receipt, resolve_links=True)
+
+
 @pytest.mark.parametrize(
     "policy",
     ["uniform", "balanced", "least_counts", "fast", "adaptive_bandit", "inverse_count"],

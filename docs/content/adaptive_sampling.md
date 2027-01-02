@@ -211,6 +211,12 @@ in-flight work separately, then retry only the `pending` child indices.
 The engine handles any internal restart. A retry in this accounting
 model repeats the whole child from its parent.
 
+If a trusted output directory has moved behind a symbolic link at its
+original path, pass `resolve_links=True` to `load_adaptive_round`.
+The reader verifies the original snapshot and child checksums and
+returns the current physical paths. The default requires the original
+resolved paths.
+
 The [frontier comparison](benchlab/synthetic/2d/hierarchical_funnel/frontier.md)
 describes the kNN-AS and REAP feature, tie and probability conventions.
 

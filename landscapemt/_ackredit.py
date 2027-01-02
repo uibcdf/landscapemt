@@ -22,14 +22,88 @@ from ._private.smonitor import emit_catalog
 _ENABLED: ContextVar[bool] = ContextVar("landscapemt_attribution", default=False)
 
 _EXECUTED_SOFTWARE: dict[str, tuple[str, str]] = {
+    "metabasis": ("Metabasis", "https://git.uibcdf.org/MolI/metabasis"),
+    "h5py": ("h5py", "https://www.h5py.org"),
     "molsysmt": ("MolSysMT", "https://github.com/uibcdf/molsysmt"),
     "scipy": ("SciPy", "https://scipy.org"),
     "openmm": ("OpenMM", "https://openmm.org"),
     "pymbar": ("PyMBAR", "https://github.com/choderalab/pymbar"),
+    "netCDF4": ("netCDF4", "https://github.com/Unidata/netcdf4-python"),
 }
 
 # Verified bibliographic entries stored offline in LandscapeMT.
 _REFERENCES: dict[str, dict[str, Any]] = {
+    "tiwary_parrinello_2015": {
+        "type": "article",
+        "id": "doi:10.1021/jp504920s",
+        "doi": "10.1021/jp504920s",
+        "title": "A Time-Independent Free Energy Estimator for Metadynamics",
+        "year": 2015,
+        "authors": ["Tiwary, Pratyush", "Parrinello, Michele"],
+    },
+    "hummer_szabo": {
+        "type": "article",
+        "id": "doi:10.1073/pnas.071034098",
+        "doi": "10.1073/pnas.071034098",
+        "title": "Free energy reconstruction from nonequilibrium single-molecule pulling experiments",
+        "year": 2001,
+    },
+    "well_tempered": {
+        "type": "article",
+        "id": "doi:10.1103/PhysRevLett.100.020603",
+        "doi": "10.1103/PhysRevLett.100.020603",
+        "title": "Well-Tempered Metadynamics: A Smoothly Converging and Tunable Free-Energy Method",
+        "year": 2008,
+    },
+    "rovers_2025": {
+        "type": "article",
+        "id": "doi:10.1021/acs.jctc.5c00462",
+        "doi": "10.1021/acs.jctc.5c00462",
+        "title": "k-Nearest Neighbor Adaptive Sampling, a Simple Tool to Efficiently Explore Conformational Space",
+        "year": 2025,
+    },
+    "shamsi_2018": {
+        "type": "article",
+        "id": "doi:10.1021/acs.jpcb.8b06521",
+        "doi": "10.1021/acs.jpcb.8b06521",
+        "title": "REinforcement Learning Based Adaptive SamPling: REAPing Rewards by Exploring Protein Conformational Landscapes",
+        "year": 2018,
+    },
+    "perez_2020": {
+        "id": "doi:10.1021/acs.jctc.0c00205",
+        "type": "article",
+        "title": "AdaptiveBandit: A Multi-armed Bandit Framework for Adaptive Sampling in Molecular Simulations",
+        "doi": "10.1021/acs.jctc.0c00205",
+        "authors": [
+            "Pérez, Adrià",
+            "Herrera-Nieto, Pablo",
+            "Doerr, Stefan",
+            "De Fabritiis, Gianni",
+        ],
+        "year": 2020,
+    },
+    "zimmerman_bowman_2015": {
+        "id": "doi:10.1021/acs.jctc.5b00737",
+        "type": "article",
+        "title": "FAST Conformational Searches by Balancing Exploration/Exploitation Trade-Offs",
+        "doi": "10.1021/acs.jctc.5b00737",
+        "authors": ["Zimmerman, Maxwell I.", "Bowman, Gregory R."],
+        "year": 2015,
+    },
+    "zimmerman_2018": {
+        "id": "doi:10.1021/acs.jctc.8b00500",
+        "type": "article",
+        "title": "Choice of Adaptive Sampling Strategy Impacts State Discovery, Transition Probabilities, and the Apparent Mechanism of Conformational Changes",
+        "doi": "10.1021/acs.jctc.8b00500",
+        "authors": [
+            "Zimmerman, Maxwell I.",
+            "Porter, Justin R.",
+            "Sun, Xianqiang",
+            "Silva, Roseane R.",
+            "Bowman, Gregory R.",
+        ],
+        "year": 2018,
+    },
     "leimkuhler_matthews_2013": {
         "id": "doi:10.1063/1.4802990",
         "type": "article",

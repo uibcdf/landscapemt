@@ -2,6 +2,8 @@
 
 from ._private.smonitor import LibraryNotFoundError
 
+DOC_URL = "https://git.uibcdf.org/MolI/landscapemt/src/branch/main/README.md"
+
 LIBRARIES = {
     "numpy": {"type": "hard", "pypi": "numpy", "conda": "numpy"},
     "scipy": {"type": "hard", "pypi": "scipy", "conda": "scipy"},
@@ -41,17 +43,26 @@ LIBRARIES = {
         "conda": "molsysmt",
         "conda_channel": "uibcdf",
     },
+    # Development integration via a separately installed source build.
+    "metabasis": {"type": "soft", "pypi": None, "conda": None},
+    "h5py": {"type": "soft", "pypi": "h5py", "conda": "h5py", "channel": "conda-forge"},
     "openmm": {
         "type": "soft",
         "pypi": "openmm",
         "conda": "openmm",
-        "conda_channel": "conda-forge",
+        "channel": "conda-forge",
     },
     "pymbar": {
         "type": "soft",
         "pypi": "pymbar",
         "conda": "pymbar",
-        "conda_channel": "conda-forge",
+        "channel": "conda-forge",
+    },
+    "netCDF4": {
+        "type": "soft",
+        "pypi": "netCDF4",
+        "conda": "netcdf4",
+        "channel": "conda-forge",
     },
 }
 

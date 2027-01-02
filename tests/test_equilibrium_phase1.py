@@ -213,6 +213,27 @@ def test_molsysmt_pentalanine_backbone_dihedrals_phase1_pipeline():
     assert puw.is_quantity(dih.angles)
     assert puw.get_value(dih.angles, to_unit="radians").shape == (1000, 2)
 
+    # Dropping the caps removes different terminal phi and psi columns.
+    # The central alanine is pair 1 in this selection, pair 2 in the full chain.
+    subset = extract_backbone_dihedrals(
+        traj_path,
+        selection='group_name == "ALA"',
+        structure_indices=selected_frames,
+        residue_index=1,
+    )
+    assert subset.metadata["n_dihedrals"] == 3
+    quartets = [[24, 26, 28, 34], [26, 28, 34, 36]]
+    explicit = msm.structure.get_dihedral_angles(
+        traj_path,
+        dihedral_quartets=quartets,
+        structure_indices=selected_frames,
+    )
+    for angles in (subset.angles, dih.angles):
+        np.testing.assert_allclose(
+            puw.get_value(angles, to_unit="radians"),
+            puw.get_value(explicit, to_unit="radians"),
+        )
+
     temp = puw.quantity(300.0, "K")
     prof2d = free_energy_profile(
         dih.angles,
@@ -253,6 +274,14 @@ def test_molsysmt_pentalanine_backbone_dihedrals_phase1_pipeline():
         source_indices=dih.structure_indices,
     )
     assert b_res.populations["alpha_R"] + b_res.populations["extended"] > 0.5
+    check = basin_populations(
+        subset.angles,
+        basins_2d,
+        temperature=temp,
+        period=subset.period,
+        uncertainty=None,
+    )
+    np.testing.assert_array_equal(check.assignments, b_res.assignments)
     # Trace back every assigned structure to the original trajectory frame index!
     for name in ("alpha_R", "extended"):
         src = b_res.source_indices[name]
@@ -260,3 +289,125 @@ def test_molsysmt_pentalanine_backbone_dihedrals_phase1_pipeline():
         # All returned structure indices must belong to our selected even frames!
         assert np.all(src[:, 1] % 2 == 0)
         assert set(src[:, 1].tolist()).issubset(set(selected_frames))
+
+
+def test_dihedrals_only_complete_pairs_and_no_partner():
+    import molsysmt as msm
+
+    peptide = msm.systems["Met-enkephalin"]["met_enkephalin.h5msm"]
+    with puw.context(standard_units=["angstrom", "fs", "degrees", "K"]):
+        dih = extract_backbone_dihedrals(peptide)
+    assert dih.angles.shape == (1, 3, 2)
+    for phi, psi in dih.metadata["dihedral_quartets"]:
+        assert phi[1:] == psi[:3]
+    with pytest.raises(lmt.ArgumentError):
+        extract_backbone_dihedrals(peptide, residue_index=3)
+    with pytest.raises(lmt.ArgumentError):
+        extract_backbone_dihedrals(peptide, selection='atom_name == "CA"')
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "trajectory", "block"])
+def test_zero_weight_resample_preserves_estimates(monkeypatch, method):
+    events = []
+    monkeypatch.setattr(
+        "landscapemt.equilibrium.profiles.emit_catalog",
+        lambda code, **kwargs: events.append((code, kwargs)),
+    )
+    params = dict(weights=[1, 0], uncertainty=method, n_blocks=2, seed=0)
+    x = np.array([0.0, 1.0])
+    if method == "trajectory":
+        x = x.reshape(2, 1, 1)
+    with np.errstate(all="raise"):
+        pop = basin_populations(x, {"left": (-1, 0.5), "right": (0.5, 2)}, **params)
+        prof = free_energy_profile(x, bins=2, **params)
+    assert pop.populations == {"left": 1.0, "right": 0.0}
+    np.testing.assert_array_equal(prof.density, [2.0, 0.0])
+    assert pop.population_std is prof.density_std is None
+    assert pop.free_energy_std is prof.free_energy_std is None
+    invalid = pop.metadata["n_invalid_resamples"]
+    assert 0 < invalid == prof.metadata["n_invalid_resamples"]
+    assert [data["n_invalid"] for code, data in events if code == "LMT-W011"] == [
+        invalid,
+        invalid,
+    ]
+
+
+def test_convergence_preserves_unassigned_samples_and_restarts_each_run():
+    result = basin_populations(
+        [np.array([0.0, 0.0, 1.0, 1.0]), np.array([1.0, 2.0, 0.0])],
+        {"closed": (-0.5, 0.5), "open": (0.5, 1.5)},
+        weights=[[1, 1, 1, 1], [0, 2, 1]],
+        source_indices=[[10, 11, 12, 13], [10, 20, 30]],
+        uncertainty=None,
+    )
+    a, b = lmt.diagnostics.basin_convergence(result, block_counts=[2, 4])
+    np.testing.assert_array_equal(a.source_indices[:, 0], 0)
+    np.testing.assert_array_equal(b.source_indices, [[1, 10], [1, 20], [1, 30]])
+    np.testing.assert_allclose(a.populations["open"], [0, 0, 1 / 3, 1 / 2])
+    assert a.population_std_by_blocks[2]["open"] == pytest.approx(0.5)
+    np.testing.assert_allclose(b.cumulative_weight, [0, 2, 3])
+    np.testing.assert_allclose(b.unassigned_fraction, [np.nan, 1.0, 2 / 3])
+    np.testing.assert_allclose(b.populations["closed"], [np.nan, 0, 1 / 3])
+    assert b.population_std_by_blocks[4] is None
+    with pytest.raises(lmt.ArgumentError):
+        lmt.diagnostics.basin_convergence(result, block_counts=[1])
+
+
+def test_conditional_pocket_population_and_excluded_mass():
+    """Keep unknown site identity separate from a confirmed zero volume."""
+    source = np.array([[0, 100], [0, 101], [1, 100]])
+    volume = np.array([0.0, 0.4, np.nan])
+    weights = np.array([3.0, 1.0, 2.0])
+    regions = {
+        "closed": puw.quantity([0.0, 0.1], "nm**3"),
+        "open": puw.quantity([0.1, 0.5], "nm**3"),
+    }
+    for order in (np.arange(3), np.array([2, 1, 0])):
+        eligible = order[np.isfinite(volume[order])]
+        unresolved = 1.0 - weights[eligible].sum() / weights.sum()
+        assert unresolved == pytest.approx(1 / 3)
+        samples = puw.quantity(volume[eligible], "nm**3")
+        options = dict(
+            temperature=puw.quantity(300, "K"),
+            weights=weights[eligible],
+            source_indices=source[eligible],
+            weight_source="synthetic equilibrium target",
+            uncertainty=None,
+        )
+        pop = basin_populations(samples, regions, **options)
+        assert pop.populations["open"] == 0.25
+        assert pop.unassigned_fraction == 0
+        np.testing.assert_array_equal(pop.source_indices["open"], [[0, 101]])
+        assert puw.get_value(
+            pop.free_energy["open"], to_unit="kJ/mol"
+        ) == pytest.approx(8.31446261815324e-3 * 300 * math.log(3.0))
+        profile = free_energy_profile(
+            samples, bins=puw.quantity([0.0, 0.1, 0.5], "nm**3"), **options
+        )
+        np.testing.assert_allclose(profile.density * [0.1, 0.4], [0.75, 0.25])
+
+
+@pytest.mark.parametrize("bad", [[0, 0], [-1, 2], [1, np.nan], [np.inf, 1], [1]])
+def test_invalid_sample_weights(bad):
+    with pytest.raises(lmt.ArgumentError):
+        basin_populations([0, 1], {"a": (0, 2)}, weights=bad)
+    with pytest.raises(lmt.ArgumentError):
+        free_energy_profile([0, 1], weights=bad)
+
+
+def test_block_sensitivity_for_persistent_open_and_closed_intervals():
+    run = np.repeat([0.0, 1.0], 100)
+    pop = basin_populations(
+        [run, run[::-1]],
+        {"closed": (-0.5, 0.5), "open": (0.5, 1.5)},
+        source_indices=[np.arange(200), np.arange(250, 450)],
+        uncertainty=None,
+    )
+    a, b = lmt.diagnostics.basin_convergence(pop, block_counts=(2, 20))
+    assert a.populations["open"][99] == 0
+    assert b.populations["open"][99] == 1
+    for trace in (a, b):
+        assert trace.populations["open"][-1] == 0.5
+        errors = trace.population_std_by_blocks
+        assert errors[2]["open"] == pytest.approx(0.5)
+        assert errors[20]["open"] < errors[2]["open"]

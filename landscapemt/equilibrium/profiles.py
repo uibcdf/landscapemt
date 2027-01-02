@@ -13,6 +13,7 @@ from argdigest import arg_digest
 from smonitor import signal
 
 from .._ackredit import record as _record_attribution
+from .._private.arguments import digest_index_array, digest_source_indices
 from .._private.smonitor import ArgumentError, UnitContractError, emit_catalog
 
 _MOLAR_GAS_CONSTANT_KJ_PER_MOL_K = 8.31446261815324e-3
@@ -481,7 +482,7 @@ def _build_source_index_table(
         return np.vstack(parts)
 
     if was_single_traj:
-        idx = np.asarray(source_indices, dtype=np.int64)
+        idx = digest_source_indices(source_indices, ndim=(1, 2))
         if idx.ndim == 1:
             if idx.shape[0] != trajs[0].shape[0]:
                 raise ArgumentError(
@@ -493,7 +494,7 @@ def _build_source_index_table(
                 )
             return np.column_stack([np.zeros(idx.shape[0], dtype=np.int64), idx])
         if idx.ndim == 2 and idx.shape == (trajs[0].shape[0], 2):
-            return idx.copy()
+            return idx
         raise ArgumentError(
             code="LMT-E001",
             extra={"argument": "source_indices", "requirement": "shape (N,) or (N, 2)"},
@@ -502,7 +503,7 @@ def _build_source_index_table(
     if isinstance(source_indices, (list, tuple)) and len(source_indices) == len(trajs):
         parts = []
         for tr_i, (s_idx, t) in enumerate(zip(source_indices, trajs, strict=True)):
-            arr = np.asarray(s_idx, dtype=np.int64).ravel()
+            arr = digest_index_array(s_idx, "source_indices")
             if arr.shape[0] != t.shape[0]:
                 raise ArgumentError(
                     code="LMT-E001",
@@ -516,10 +517,10 @@ def _build_source_index_table(
             )
         return np.vstack(parts)
 
-    arr = np.asarray(source_indices, dtype=np.int64)
+    arr = digest_source_indices(source_indices)
     total = sum(t.shape[0] for t in trajs)
     if arr.shape == (total, 2):
-        return arr.copy()
+        return arr
     raise ArgumentError(
         code="LMT-E001",
         extra={
@@ -609,6 +610,17 @@ def _split_into_blocks(
     return block_coords, block_weights
 
 
+def _report_uncertainty(operation, method, n_resamples, n_invalid):
+    if method is not None and (n_resamples < 2 or n_invalid):
+        emit_catalog(
+            "LMT-W011",
+            source=f"landscapemt.equilibrium.{operation}",
+            method=method,
+            n_resamples=n_resamples,
+            n_invalid=n_invalid,
+        )
+
+
 @signal(tags=["equilibrium"])
 @arg_digest()
 def free_energy_profile(
@@ -635,10 +647,13 @@ def free_energy_profile(
     Computes `Delta F(xi) = -k_B T ln[p(xi) / p(xi_ref)]` (or `-R T ln[...]` in molar
     physical units) on declared collective variables, flagging undersampled bins explicitly
     via SMonitor (`LMT-W010`) and estimating uncertainty via trajectory, block-jackknife,
-    or bootstrap resampling.
+    or bootstrap resampling. If any resample has zero in-range weight, both
+    standard errors are unavailable (None). See metadata["n_invalid_resamples"].
+    Use integer source_indices, one frame vector per trajectory or one
+    (trajectory, frame) table in input order. Frame indices are nonnegative.
     """
     trajs, dim, physical_mode, coord_unit, was_single_traj = _unwrap_samples(samples)
-    if any(t.shape[0] == 0 for t in trajs) or sum(t.shape[0] for t in trajs) == 0:
+    if not trajs or any(t.shape[0] == 0 for t in trajs):
         raise ArgumentError(
             code="LMT-E001",
             extra={"argument": "samples", "requirement": "at least one sample"},
@@ -702,6 +717,7 @@ def free_energy_profile(
     density_std: np.ndarray | None = None
     fe_std: np.ndarray | None = None
     n_resamples = 0
+    n_invalid = 0
 
     if method == "trajectory":
         if len(trajs_wrapped) < 2:
@@ -712,18 +728,18 @@ def free_energy_profile(
                     "requirement": "at least 2 trajectories for 'trajectory' uncertainty",
                 },
             )
-        density_std, fe_std, n_resamples = _jackknife_profile(
+        density_std, fe_std, n_resamples, n_invalid = _jackknife_profile(
             trajs_wrapped, weight_list, edges, undersampled, kt_val, reference, ref_bin
         )
     elif method == "block":
         nb = 5 if n_blocks is None else n_blocks
         b_coords, b_weights = _split_into_blocks(trajs_wrapped, weight_list, nb)
         if len(b_coords) >= 2:
-            density_std, fe_std, n_resamples = _jackknife_profile(
+            density_std, fe_std, n_resamples, n_invalid = _jackknife_profile(
                 b_coords, b_weights, edges, undersampled, kt_val, reference, ref_bin
             )
     elif method == "bootstrap":
-        density_std, fe_std, n_resamples = _bootstrap_profile(
+        density_std, fe_std, n_resamples, n_invalid = _bootstrap_profile(
             all_coords,
             all_weights,
             edges,
@@ -735,6 +751,7 @@ def free_energy_profile(
             seed,
         )
 
+    _report_uncertainty("free_energy_profile", method, n_resamples, n_invalid)
     centers_tuple = tuple(0.5 * (e[:-1] + e[1:]) for e in edges)
     if physical_mode:
         assert coord_unit is not None and energy_unit is not None
@@ -788,8 +805,10 @@ def free_energy_profile(
         "weight_source": weight_source if weights is not None else "unweighted",
         "uncertainty_method": method,
         "n_resamples": n_resamples,
+        "n_invalid_resamples": n_invalid,
         "period": list(periods),
         "source_indices": src_table,
+        "trajectory_lengths": tuple(len(t) for t in trajs),
         "attribution": attribution_payload,
     }
 
@@ -931,7 +950,7 @@ def _jackknife_profile(
     kT: float,
     reference: str,
     ref_bin: tuple[int, ...] | None,
-) -> tuple[np.ndarray, np.ndarray, int]:
+) -> tuple[np.ndarray | None, np.ndarray | None, int, int]:
     """Leave-one-out jackknife standard error across independent trajectories or time blocks."""
     n_chunks = len(chunks_c)
     chunk_wsums = []
@@ -939,6 +958,9 @@ def _jackknife_profile(
         _, ws, _ = _compute_histogram(c, w, edges)
         chunk_wsums.append(ws)
     total_ws = np.sum(chunk_wsums, axis=0)
+    n_invalid = sum(not np.any(total_ws > ws) for ws in chunk_wsums)
+    if n_invalid:
+        return None, None, n_chunks, n_invalid
     cell_vols = (
         np.diff(edges[0])
         if len(edges) == 1
@@ -950,7 +972,7 @@ def _jackknife_profile(
     for k in range(n_chunks):
         loo_ws = total_ws - chunk_wsums[k]
         tot = float(np.sum(loo_ws))
-        dens_k = loo_ws / (tot * cell_vols) if tot > 0.0 else np.zeros_like(loo_ws)
+        dens_k = loo_ws / (tot * cell_vols)
         dens_samples[k] = dens_k
         fe_k, _ = _density_to_free_energy(dens_k, undersampled, kT, reference, ref_bin)
         fe_samples[k] = fe_k
@@ -966,7 +988,7 @@ def _jackknife_profile(
         fe_std[valid_fe] = scale * np.sqrt(
             np.sum((fe_samples[:, valid_fe] - fe_mean) ** 2, axis=0)
         )
-    return dens_std, fe_std, n_chunks
+    return dens_std, fe_std, n_chunks, 0
 
 
 def _bootstrap_profile(
@@ -979,7 +1001,7 @@ def _bootstrap_profile(
     ref_bin: tuple[int, ...] | None,
     n_bootstrap: int,
     seed: int,
-) -> tuple[np.ndarray, np.ndarray, int]:
+) -> tuple[np.ndarray | None, np.ndarray | None, int, int]:
     rng = np.random.default_rng(seed)
     n = coords.shape[0]
     shape = (
@@ -989,19 +1011,25 @@ def _bootstrap_profile(
     )
     dens_samples = np.empty((n_bootstrap, *shape), dtype=np.float64)
     fe_samples = np.full((n_bootstrap, *shape), np.nan, dtype=np.float64)
+    n_invalid = 0
     for b in range(n_bootstrap):
         idx = rng.integers(0, n, size=n)
-        _, _, dens_b = _compute_histogram(coords[idx], weights[idx], edges)
+        _, mass, dens_b = _compute_histogram(coords[idx], weights[idx], edges)
+        if not np.any(mass > 0):
+            n_invalid += 1
+            continue
         dens_samples[b] = dens_b
         fe_b, _ = _density_to_free_energy(dens_b, undersampled, kT, reference, ref_bin)
         fe_samples[b] = fe_b
 
+    if n_invalid:
+        return None, None, n_bootstrap, n_invalid
     dens_std = np.std(dens_samples, axis=0, ddof=1)
     fe_std = np.full(shape, np.nan, dtype=np.float64)
     valid_fe = np.all(np.isfinite(fe_samples), axis=0)
     if np.any(valid_fe):
         fe_std[valid_fe] = np.std(fe_samples[:, valid_fe], axis=0, ddof=1)
-    return dens_std, fe_std, n_bootstrap
+    return dens_std, fe_std, n_bootstrap, 0
 
 
 def _interval_mask_1d(
@@ -1094,10 +1122,19 @@ def basin_populations(
 ) -> BasinPopulationsResult:
     """Estimate equilibrium populations and relative free energies of explicitly defined basins.
 
-    Preserves exact per-sample assignments and source-structure mappings for every basin.
+    Preserves per-sample assignments (-1 outside all basins), weights and
+    source indices including unassigned frames. If a resample has no weight,
+    both standard errors are None. The point estimates remain available.
+
+    Supply integer source_indices as a frame vector for a single
+    run, one vector per run, or an (N, 2) array of (trajectory, frame) pairs.
+    Frame indices are nonnegative. Trajectory IDs may be signed integers.
+    The full table and segment lengths are in metadata["source_indices"] and
+    metadata["trajectory_lengths"]. The result's source_indices groups only
+    assigned observations by basin.
     """
     trajs, dim, physical_mode, coord_unit, was_single_traj = _unwrap_samples(samples)
-    if sum(t.shape[0] for t in trajs) == 0:
+    if not trajs or any(t.shape[0] == 0 for t in trajs):
         raise ArgumentError(
             code="LMT-E001",
             extra={"argument": "samples", "requirement": "at least one sample"},
@@ -1196,6 +1233,7 @@ def basin_populations(
     pop_std: dict[str, float] | None = None
     fe_std_raw: dict[str, float] | None = None
     n_resamples = 0
+    n_invalid = 0
 
     if method in ("trajectory", "block"):
         # Partition assignments & weights into chunks.
@@ -1231,14 +1269,15 @@ def basin_populations(
                 },
             )
         if len(chunk_assigns) >= 2:
-            pop_std, fe_std_raw, n_resamples = _jackknife_basins(
+            pop_std, fe_std_raw, n_resamples, n_invalid = _jackknife_basins(
                 chunk_assigns, chunk_weights, basin_names, ref_name, kt_val
             )
     elif method == "bootstrap":
-        pop_std, fe_std_raw, n_resamples = _bootstrap_basins(
+        pop_std, fe_std_raw, n_resamples, n_invalid = _bootstrap_basins(
             assignments, all_weights, basin_names, ref_name, kt_val, n_bootstrap, seed
         )
 
+    _report_uncertainty("basin_populations", method, n_resamples, n_invalid)
     if physical_mode:
         assert energy_unit is not None
         out_fe: dict[str, Any] = {
@@ -1277,6 +1316,10 @@ def basin_populations(
         "weight_source": weight_source if weights is not None else "unweighted",
         "uncertainty_method": method,
         "n_resamples": n_resamples,
+        "n_invalid_resamples": n_invalid,
+        "source_indices": src_table,
+        "sample_weights": all_weights,
+        "trajectory_lengths": tuple(len(t) for t in trajs),
         "period": list(periods),
         "attribution": attribution_payload,
     }
@@ -1301,7 +1344,7 @@ def _jackknife_basins(
     basin_names: tuple[str, ...],
     ref_name: str,
     kT: float,
-) -> tuple[dict[str, float], dict[str, float], int]:
+) -> tuple[dict[str, float] | None, dict[str, float] | None, int, int]:
     n_chunks = len(chunk_assigns)
     n_basins = len(basin_names)
     ref_idx = basin_names.index(ref_name)
@@ -1315,12 +1358,15 @@ def _jackknife_basins(
 
     tot_all = float(np.sum(chunk_tot))
     tot_b = np.sum(chunk_w, axis=0)
+    n_invalid = int(np.count_nonzero(chunk_tot >= tot_all))
+    if n_invalid:
+        return None, None, n_chunks, n_invalid
 
     p_loo = np.zeros((n_chunks, n_basins), dtype=np.float64)
     fe_loo = np.full((n_chunks, n_basins), np.nan, dtype=np.float64)
     for k in range(n_chunks):
         denom = tot_all - chunk_tot[k]
-        p_k = (tot_b - chunk_w[k]) / denom if denom > 0.0 else np.zeros(n_basins)
+        p_k = (tot_b - chunk_w[k]) / denom
         p_loo[k] = p_k
         if p_k[ref_idx] > 0.0:
             pos = p_k > 0.0
@@ -1338,7 +1384,7 @@ def _jackknife_basins(
             fe_std[name] = float(scale * np.sqrt(np.sum((col - np.mean(col)) ** 2)))
         else:
             fe_std[name] = float("nan")
-    return pop_std, fe_std, n_chunks
+    return pop_std, fe_std, n_chunks, 0
 
 
 def _bootstrap_basins(
@@ -1349,7 +1395,7 @@ def _bootstrap_basins(
     kT: float,
     n_bootstrap: int,
     seed: int,
-) -> tuple[dict[str, float], dict[str, float], int]:
+) -> tuple[dict[str, float] | None, dict[str, float] | None, int, int]:
     rng = np.random.default_rng(seed)
     n = assignments.size
     n_basins = len(basin_names)
@@ -1357,17 +1403,23 @@ def _bootstrap_basins(
 
     p_boot = np.zeros((n_bootstrap, n_basins), dtype=np.float64)
     fe_boot = np.full((n_bootstrap, n_basins), np.nan, dtype=np.float64)
+    n_invalid = 0
     for r in range(n_bootstrap):
         idx = rng.integers(0, n, size=n)
         a_r = assignments[idx]
         w_r = weights[idx]
         tot = float(np.sum(w_r))
+        if tot <= 0.0:
+            n_invalid += 1
+            continue
         for b in range(n_basins):
             p_boot[r, b] = float(np.sum(w_r[a_r == b]) / tot)
         if p_boot[r, ref_idx] > 0.0:
             pos = p_boot[r] > 0.0
             fe_boot[r, pos] = -kT * np.log(p_boot[r, pos] / p_boot[r, ref_idx])
 
+    if n_invalid:
+        return None, None, n_bootstrap, n_invalid
     pop_std = {
         name: float(np.std(p_boot[:, i], ddof=1)) for i, name in enumerate(basin_names)
     }
@@ -1379,4 +1431,4 @@ def _bootstrap_basins(
         )
         for i, name in enumerate(basin_names)
     }
-    return pop_std, fe_std, n_bootstrap
+    return pop_std, fe_std, n_bootstrap, 0

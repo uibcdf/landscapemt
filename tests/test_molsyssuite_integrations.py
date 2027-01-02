@@ -105,7 +105,7 @@ def test_depdigest_info_and_lazy_import_isolation():
     ):
         assert hard in libs
         assert libs[hard]["type"] == "hard"
-    for soft in ("ackredit", "molsysmt", "openmm", "pymbar"):
+    for soft in ("ackredit", "molsysmt", "openmm", "pymbar", "metabasis", "netCDF4"):
         assert soft in libs
         assert libs[soft]["type"] == "soft"
 
@@ -114,7 +114,10 @@ def test_depdigest_info_and_lazy_import_isolation():
         "import sys, landscapemt; "
         "assert 'ackredit' not in sys.modules; "
         "assert 'molsysmt' not in sys.modules; "
+        "assert 'metabasis' not in sys.modules; "
         "assert 'openmm' not in sys.modules; "
+        "assert 'netCDF4' not in sys.modules; "
+        "assert 'openmmtools' not in sys.modules; "
         "assert 'pymbar' not in sys.modules"
     )
     proc = subprocess.run(

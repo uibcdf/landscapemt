@@ -23,6 +23,9 @@ from ._private.smonitor import (
     ArgumentError as ArgumentError,
 )
 from ._private.smonitor import (
+    InsufficientOverlapError as InsufficientOverlapError,
+)
+from ._private.smonitor import (
     LandscapeMTError as LandscapeMTError,
 )
 from ._private.smonitor import (
@@ -54,10 +57,20 @@ def dependency_info(format: str = "table"):
 
 
 # 4. Scientific subpackages.
-from . import benchlab, diagnostics, equilibrium
+from . import (
+    benchlab,
+    bias,
+    diagnostics,
+    equilibrium,
+    kinetics,
+    rare_events,
+    reweighting,
+    sampling,
+)
 
 __all__ = [
     "ArgumentError",
+    "InsufficientOverlapError",
     "LandscapeMTError",
     "LandscapeMTWarning",
     "LibraryNotFoundError",
@@ -66,7 +79,12 @@ __all__ = [
     "__version__",
     "attribution",
     "benchlab",
+    "bias",
     "dependency_info",
     "diagnostics",
     "equilibrium",
+    "kinetics",
+    "rare_events",
+    "reweighting",
+    "sampling",
 ]

@@ -25,4 +25,10 @@ docs/_build/
 # Jupyter checkpoints
 .ipynb_checkpoints/
 
+# Local molecular trajectories and platform-specific restart files
+/benchlab_runs/aib9_10ns/
+/benchlab_runs/aib9_50ns/
+/benchlab_runs/aib9_pairs/
+/benchlab_runs/branches_20270101/
+
 

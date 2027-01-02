@@ -59,16 +59,36 @@ class NumericalDivergenceError(LandscapeMTError, ValueError):
         super().__init__(message, code=code, **kwargs)
 
 
+class InsufficientOverlapError(LandscapeMTError, ValueError):
+    """The sampled ensembles lack sufficient overlap for reweighting."""
+
+    def __init__(self, message=None, *, code="LMT-E030", **kwargs):
+        super().__init__(message, code=code, **kwargs)
+
+
 class LibraryNotFoundError(LandscapeMTError, ImportError):
     """Error raised by DepDigest when an optional dependency is unavailable."""
 
-    def __init__(self, message=None, *, code="LMT-E020", **kwargs):
-        super().__init__(message, code=code, **kwargs)
+    def __init__(
+        self,
+        message=None,
+        *,
+        code="LMT-E020",
+        library=None,
+        caller=None,
+        extra=None,
+        **kwargs,
+    ):
+        details = dict(extra or {})
+        if library is not None:
+            details.update(library=library, caller=caller)
+        super().__init__(message, code=code, extra=details, **kwargs)
 
 
 __all__ = [
     "ArgumentError",
     "CODES",
+    "InsufficientOverlapError",
     "LandscapeMTError",
     "LandscapeMTWarning",
     "LibraryNotFoundError",

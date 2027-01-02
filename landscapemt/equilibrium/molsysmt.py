@@ -13,6 +13,7 @@ from depdigest import dep_digest
 from smonitor import signal
 
 from .._ackredit import record as _record_attribution
+from .._private.arguments import digest_index_array
 from .._private.smonitor import ArgumentError
 
 
@@ -26,6 +27,27 @@ class DihedralTrajectory:
     structure_indices: np.ndarray
     period: tuple[Any, Any]
     metadata: dict[str, Any]
+
+
+def _pair_quartets(phi, psi):
+    """Join C-N-CA-C and N-CA-C-N on the same three atom indices."""
+    partners = {tuple(q[:3]): q for q in psi}
+    if len(partners) != len(psi) or len({tuple(q[1:]) for q in phi}) != len(phi):
+        raise ArgumentError(
+            extra={
+                "argument": "selection",
+                "requirement": "unambiguous backbone quartets",
+            }
+        )
+    pairs = [(q, partners[key]) for q in phi if (key := tuple(q[1:])) in partners]
+    if not pairs:
+        raise ArgumentError(
+            extra={
+                "argument": "selection",
+                "requirement": "at least one residue with both phi and psi",
+            }
+        )
+    return pairs
 
 
 @signal(tags=["equilibrium", "molsysmt"])
@@ -46,7 +68,8 @@ def extract_backbone_dihedrals(
     molecular_system : MolSysMT-compatible molecular system or trajectory path
         Input structure or trajectory handled by MolSysMT.
     selection : str, default="all"
-        MolSysMT selection passed to `molsysmt.structure.get_dihedral_angles`.
+        Selection used by MolSysMT to find backbone atom quartets. Only
+        complete pairs sharing the same N, CA and C are returned, in phi order.
     structure_indices : "all" or sequence of int, default="all"
         Structure indices to extract; preserved verbatim in `DihedralTrajectory.structure_indices`.
     residue_index : int, optional
@@ -56,47 +79,49 @@ def extract_backbone_dihedrals(
     """
     import molsysmt as msm
 
-    phi_q, psi_q = msm.structure.get_dihedral_angles(
-        molecular_system,
-        selection=selection,
-        structure_indices=structure_indices,
-        phi=True,
-        psi=True,
+    all_frames = isinstance(structure_indices, str) and structure_indices == "all"
+    if not all_frames:
+        if isinstance(structure_indices, (int, np.integer)):
+            structure_indices = [structure_indices]
+        structure_indices = digest_index_array(structure_indices, "structure_indices")
+
+    phi, psi = msm.chemical_states.get_dihedral_quartets(
+        molecular_system, selection=selection, phi=True, psi=True
     )
-
-    phi_rad = np.asarray(puw.get_value(phi_q, to_unit="radians"), dtype=np.float64)
-    psi_rad = np.asarray(puw.get_value(psi_q, to_unit="radians"), dtype=np.float64)
-
-    n_structures = phi_rad.shape[0]
-    n_dihedrals = phi_rad.shape[1]
-
-    if isinstance(structure_indices, str) and structure_indices == "all":
-        src_idx = np.arange(n_structures, dtype=np.int64)
-    else:
-        src_idx = np.asarray(structure_indices, dtype=np.int64).ravel()
-
+    pairs = _pair_quartets(phi, psi)
+    n_dihedrals = len(pairs)
     if residue_index is not None:
-        if residue_index >= n_dihedrals:
+        if not 0 <= residue_index < n_dihedrals:
             raise ArgumentError(
-                code="LMT-E001",
                 extra={
                     "argument": "residue_index",
-                    "requirement": f"an integer < {n_dihedrals}, got {residue_index}",
-                },
+                    "requirement": f"a paired column in [0, {n_dihedrals})",
+                }
             )
-        phi_sel = phi_rad[:, residue_index]
-        psi_sel = psi_rad[:, residue_index]
-        angles_arr = np.column_stack([phi_sel, psi_sel])
-        phi_out = puw.quantity(phi_sel, "radians")
-        psi_out = puw.quantity(psi_sel, "radians")
-    elif n_dihedrals == 1:
-        angles_arr = np.column_stack([phi_rad[:, 0], psi_rad[:, 0]])
-        phi_out = puw.quantity(phi_rad[:, 0], "radians")
-        psi_out = puw.quantity(psi_rad[:, 0], "radians")
+        pairs = [pairs[residue_index]]
+
+    angles = msm.structure.get_dihedral_angles(
+        molecular_system,
+        dihedral_quartets=[q for pair in pairs for q in pair],
+        structure_indices=structure_indices,
+    )
+    values = np.asarray(puw.get_value(angles, to_unit="radians"), dtype=np.float64)
+    n_structures = values.shape[0]
+    angles_arr = (
+        values if len(pairs) == 1 else values.reshape(n_structures, len(pairs), 2)
+    )
+
+    if all_frames:
+        src_idx = np.arange(n_structures, dtype=np.int64)
     else:
-        angles_arr = np.stack([phi_rad, psi_rad], axis=-1)
-        phi_out = puw.quantity(phi_rad, "radians")
-        psi_out = puw.quantity(psi_rad, "radians")
+        src_idx = structure_indices
+        if len(src_idx) != n_structures:
+            raise ArgumentError(
+                extra={
+                    "argument": "structure_indices",
+                    "requirement": "one returned structure per requested frame",
+                }
+            )
 
     angles_q = puw.quantity(angles_arr, "radians")
     per_1d = puw.quantity(np.array([-math.pi, math.pi], dtype=np.float64), "radians")
@@ -108,8 +133,8 @@ def extract_backbone_dihedrals(
     )
 
     return DihedralTrajectory(
-        phi=phi_out,
-        psi=psi_out,
+        phi=puw.quantity(angles_arr[..., 0], "radians"),
+        psi=puw.quantity(angles_arr[..., 1], "radians"),
         angles=angles_q,
         structure_indices=src_idx,
         period=(per_1d, per_1d),
@@ -118,6 +143,7 @@ def extract_backbone_dihedrals(
             "n_structures": int(n_structures),
             "n_dihedrals": int(n_dihedrals),
             "residue_index": residue_index,
+            "dihedral_quartets": pairs,
             "molsysmt_version": msm_version,
             "attribution": attribution_payload,
         },

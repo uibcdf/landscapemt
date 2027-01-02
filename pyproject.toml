@@ -31,6 +31,7 @@ Issues = "https://github.com/uibcdf/landscapemt/issues"
 "Developer guide" = "https://github.com/uibcdf/landscapemt/tree/main/devguide"
 
 [project.optional-dependencies]
+westpa-reader = ["h5py>=3"]
 test = [
     "pytest>=8",
     "pytest-receptor",

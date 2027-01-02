@@ -13,9 +13,16 @@ potential (`HierarchicalFunnel2D`) and via `CustomPotential` (reverse-mode AD):
   `free_energy_profile` and 6-basin `basin_populations` vs exact 2D quadrature,
   and a direct preview of the Phase 2 Conformational Markov Network (CMN) /
   Stochastic Steepest Descent (SSD) benchmark.
+- [Adaptive exploration](adaptive_sampling.md) compares continuation,
+  uniform restarts and three adaptive policies at equal integration cost.
+- [AdaptiveBandit](adaptive_bandit.md) compares two starting basins and
+  isolates the effect of the probability estimate on the next round.
 
 ```{toctree}
 :maxdepth: 1
 
 landscape_and_sampling
+adaptive_sampling
+adaptive_bandit
+frontier
 ```
